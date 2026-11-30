@@ -10,10 +10,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Store
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -33,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.multitienda.modelo.PerfilAcceso
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -44,7 +48,8 @@ fun PerfilUsuarioScreen(
     onCerrarSesion: () -> Unit,
     onVolver: () -> Unit
 ) {
-    val esGerencial = rol.contains("Gerencial", ignoreCase = true) || rol.contains("Gerente", ignoreCase = true)
+    val perfil = PerfilAcceso.desdeRol(rol)
+    val esRedGlobal = perfil.operaEnRedGlobal()
 
     Scaffold(
         topBar = {
@@ -62,7 +67,8 @@ fun PerfilUsuarioScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
-                .padding(20.dp),
+                .padding(20.dp)
+                .verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
@@ -80,7 +86,7 @@ fun PerfilUsuarioScreen(
                 color = MaterialTheme.colorScheme.onSurface
             )
             Text(
-                text = rol,
+                text = "${perfil.tituloPuesto} • Nivel de Acceso ${perfil.nivelAcceso}",
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.primary
@@ -102,12 +108,12 @@ fun PerfilUsuarioScreen(
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = if (esGerencial) "Alcance de Supervisión:" else "Sucursal Asignada:",
+                            text = if (esRedGlobal) "Alcance de Supervisión:" else "Sucursal Asignada:",
                             style = MaterialTheme.typography.labelMedium
                         )
                     }
                     Text(
-                        text = if (esGerencial) "Red Comercial Multi-Tienda" else tienda,
+                        text = if (esRedGlobal) "Red Comercial Multi-Tienda" else tienda,
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(top = 4.dp, bottom = 4.dp)
@@ -116,7 +122,36 @@ fun PerfilUsuarioScreen(
                     HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
 
                     Text(
-                        text = "Versión del Sistema: 1.0.0 (BexAI)",
+                        text = "Privilegios del Rol (${perfil.codigoRol}):",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    perfil.obtenerPermisosHabilitados().forEach { permiso ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(vertical = 2.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.CheckCircle,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = permiso,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+
+                    Text(
+                        text = "Versión del Sistema: 1.0.0 (BexAI EFT)",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -129,7 +164,7 @@ fun PerfilUsuarioScreen(
                 onClick = onCambiarTienda,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text(if (esGerencial) "Administrar Tiendas Habilitadas" else "Cambiar de Sucursal")
+                Text(if (perfil.puedeAdministrarTiendas()) "Administrar Tiendas Habilitadas" else "Cambiar de Sucursal")
             }
 
             Spacer(modifier = Modifier.height(8.dp))

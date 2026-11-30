@@ -33,6 +33,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.multitienda.modelo.PerfilAcceso
 import com.example.multitienda.ui.components.BotonAccion
 import com.example.multitienda.ui.components.CustomTextField
 import com.example.multitienda.viewmodel.LoginViewModel
@@ -42,6 +43,8 @@ fun LoginScreen(onLoginSuccess: (nombre: String, puesto: String, rol: String) ->
     val viewModel: LoginViewModel = viewModel()
     val state by viewModel.state.collectAsState()
     val loginExitoso by viewModel.loginExitoso.collectAsState()
+
+    val perfilPolimorfico = PerfilAcceso.desdeRol(state.rolSeleccionado)
 
     LaunchedEffect(loginExitoso) {
         loginExitoso?.let {
@@ -86,7 +89,7 @@ fun LoginScreen(onLoginSuccess: (nombre: String, puesto: String, rol: String) ->
         ) {
             Column(modifier = Modifier.padding(14.dp)) {
                 Text(
-                    text = "Seleccione perfil para pruebas rápidas:",
+                    text = "Seleccione uno de los 4 roles del sistema:",
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface
@@ -94,21 +97,44 @@ fun LoginScreen(onLoginSuccess: (nombre: String, puesto: String, rol: String) ->
                 Spacer(modifier = Modifier.height(8.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    val perfiles = listOf(
-                        "Operador" to "Operador",
-                        "Bodega" to "Encargado Bodega",
-                        "Gerencial" to "Gerencial"
+                    FilterChip(
+                        selected = state.rolSeleccionado == "Operador",
+                        onClick = { viewModel.seleccionarPerfilRapido("Operador") },
+                        label = { Text("1. Operador", style = MaterialTheme.typography.bodySmall) },
+                        modifier = Modifier.weight(1f)
                     )
-                    perfiles.forEach { (rolId, etiqueta) ->
-                        FilterChip(
-                            selected = state.rolSeleccionado == rolId,
-                            onClick = { viewModel.seleccionarPerfilRapido(rolId) },
-                            label = { Text(etiqueta, style = MaterialTheme.typography.bodySmall) }
-                        )
-                    }
+                    FilterChip(
+                        selected = state.rolSeleccionado == "Bodega",
+                        onClick = { viewModel.seleccionarPerfilRapido("Bodega") },
+                        label = { Text("2. Bodega", style = MaterialTheme.typography.bodySmall) },
+                        modifier = Modifier.weight(1f)
+                    )
                 }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilterChip(
+                        selected = state.rolSeleccionado == "Auditor",
+                        onClick = { viewModel.seleccionarPerfilRapido("Auditor") },
+                        label = { Text("3. Auditor", style = MaterialTheme.typography.bodySmall) },
+                        modifier = Modifier.weight(1f)
+                    )
+                    FilterChip(
+                        selected = state.rolSeleccionado == "Gerencial",
+                        onClick = { viewModel.seleccionarPerfilRapido("Gerencial") },
+                        label = { Text("4. Gerencial", style = MaterialTheme.typography.bodySmall) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "${perfilPolimorfico.tituloPuesto}: ${perfilPolimorfico.obtenerDescripcionResponsabilidad()}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
 
@@ -144,4 +170,3 @@ fun LoginScreen(onLoginSuccess: (nombre: String, puesto: String, rol: String) ->
         )
     }
 }
-
