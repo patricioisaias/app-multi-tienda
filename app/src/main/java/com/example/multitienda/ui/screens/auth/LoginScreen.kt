@@ -22,6 +22,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -39,7 +40,10 @@ import com.example.multitienda.ui.components.CustomTextField
 import com.example.multitienda.viewmodel.LoginViewModel
 
 @Composable
-fun LoginScreen(onLoginSuccess: (nombre: String, puesto: String, rol: String) -> Unit) {
+fun LoginScreen(
+    onLoginSuccess: (nombre: String, puesto: String, rol: String) -> Unit,
+    onNavigateToRegistro: () -> Unit = {}
+) {
     val viewModel: LoginViewModel = viewModel()
     val state by viewModel.state.collectAsState()
     val loginExitoso by viewModel.loginExitoso.collectAsState()
@@ -168,5 +172,16 @@ fun LoginScreen(onLoginSuccess: (nombre: String, puesto: String, rol: String) ->
             isLoading = state.isLoading,
             onClick = viewModel::login
         )
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        TextButton(onClick = onNavigateToRegistro) {
+            Text(
+                text = "¿No tienes cuenta? Registrar nuevo usuario",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
     }
 }

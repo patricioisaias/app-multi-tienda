@@ -16,6 +16,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.multitienda.data.repository.TiendaRepository
 import com.example.multitienda.ui.screens.auth.LoginScreen
+import com.example.multitienda.ui.screens.auth.RegistroUsuarioScreen
 import com.example.multitienda.ui.screens.auth.SplashScreen
 import com.example.multitienda.ui.screens.gerencial.AdminTiendasScreen
 import com.example.multitienda.ui.screens.gerencial.AlertasQuiebreScreen
@@ -85,6 +86,21 @@ fun AppNavigation() {
                     navController.navigate(AppRoutes.MENU) {
                         popUpTo(AppRoutes.LOGIN) { inclusive = true }
                     }
+                },
+                onNavigateToRegistro = {
+                    navController.navigate(AppRoutes.REGISTRO)
+                }
+            )
+        }
+
+        // 2.1 Registro de Usuario (Fase 2 - Patricio)
+        composable(AppRoutes.REGISTRO) {
+            RegistroUsuarioScreen(
+                onRegistroExitoso = {
+                    navController.popBackStack()
+                },
+                onVolver = {
+                    navController.popBackStack()
                 }
             )
         }
