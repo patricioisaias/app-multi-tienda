@@ -4,8 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -30,9 +30,11 @@ private val USUARIOS = mapOf(
     "test1@bexai.cl" to LoginCredenciales("Patricio Céspedes", "Operador de Terreno", "Operador"),
     "test2@bexai.cl" to LoginCredenciales("Daniel Aedo", "Encargado de Bodega", "Bodega"),
     "test3@bexai.cl" to LoginCredenciales("Angelo Ponce", "Gerencial", "Gerencial"),
+    "test4@bexai.cl" to LoginCredenciales("Sofía Morales", "Auditor de Calidad", "Auditor"),
     "operador@bexai.cl" to LoginCredenciales("Patricio Céspedes", "Operador de Terreno", "Operador"),
     "bodega@bexai.cl" to LoginCredenciales("Daniel Aedo", "Encargado de Bodega", "Bodega"),
-    "gerente@bexai.cl" to LoginCredenciales("Angelo Ponce", "Gerencial", "Gerencial")
+    "gerente@bexai.cl" to LoginCredenciales("Angelo Ponce", "Gerencial", "Gerencial"),
+    "auditor@bexai.cl" to LoginCredenciales("Sofía Morales", "Auditor de Calidad", "Auditor")
 )
 
 class LoginViewModel : ViewModel() {
@@ -55,6 +57,7 @@ class LoginViewModel : ViewModel() {
         val (email, pass) = when (rol) {
             "Operador" -> "test1@bexai.cl" to "1234"
             "Bodega" -> "test2@bexai.cl" to "1234"
+            "Auditor" -> "test4@bexai.cl" to "1234"
             "Gerencial" -> "test3@bexai.cl" to "1234"
             else -> "" to ""
         }
@@ -71,7 +74,7 @@ class LoginViewModel : ViewModel() {
 
     fun login() {
         val s = _state.value
-        val email = s.email.trim()
+        val email = s.email.trim().lowercase()
         val password = s.password.trim()
 
         var errorEmail: String? = null

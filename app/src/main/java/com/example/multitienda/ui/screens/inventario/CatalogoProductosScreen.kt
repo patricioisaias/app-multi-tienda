@@ -31,6 +31,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.multitienda.modelo.PerfilAcceso
+import com.example.multitienda.modelo.PerfilGerencial
+import com.example.multitienda.modelo.PerfilOperador
 import com.example.multitienda.ui.components.CustomTextField
 import com.example.multitienda.ui.components.ProductoCard
 import com.example.multitienda.viewmodel.ProductoViewModel
@@ -47,13 +50,11 @@ fun CatalogoProductosScreen(
     val productos by viewModel.productos.collectAsState()
     val busqueda by viewModel.busqueda.collectAsState()
 
-    val esGerencial = rol.contains("Gerencial", ignoreCase = true) || rol.contains("Gerente", ignoreCase = true)
-    val esBodega = rol.contains("Bodega", ignoreCase = true)
-    val esOperador = !esGerencial && !esBodega
+    val perfil = PerfilAcceso.desdeRol(rol)
 
-    val tituloPantalla = when {
-        esOperador -> "Conteo Físico — Catálogo"
-        esGerencial -> "Existencias Globales"
+    val tituloPantalla = when (perfil) {
+        is PerfilOperador -> "Conteo Físico — Catálogo"
+        is PerfilGerencial -> "Existencias Globales"
         else -> "Catálogo de Productos"
     }
 
@@ -74,10 +75,10 @@ fun CatalogoProductosScreen(
             )
         }
         Text(
-            text = if (esOperador) {
+            text = if (perfil is PerfilOperador) {
                 "${productos.size} producto(s) • Toque un artículo para registrar su conteo físico"
             } else {
-                "${productos.size} producto(s) en inventario"
+                "${productos.size} producto(s) en inventario (${perfil.tituloPuesto})"
             },
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -92,11 +93,11 @@ fun CatalogoProductosScreen(
             leadingIcon = { Icon(Icons.Default.Search, contentDescription = "Buscar") }
         )
 
-        if (esBodega || esGerencial) {
+        if (perfil.puedeCrearEditarEliminarProductos() || perfil.puedeVerHistorialMovimientos()) {
             Spacer(modifier = Modifier.height(8.dp))
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (esBodega) {
+                if (perfil.puedeCrearEditarEliminarProductos()) {
                     Button(
                         onClick = onCrearProducto,
                         modifier = Modifier.weight(1f)
@@ -106,14 +107,14 @@ fun CatalogoProductosScreen(
                         Text("Nuevo Producto")
                     }
                 }
-                if (esGerencial) {
+                if (perfil.puedeVerHistorialMovimientos()) {
                     OutlinedButton(
                         onClick = onVerHistorial,
                         modifier = Modifier.weight(1f)
                     ) {
                         Icon(Icons.Default.History, contentDescription = null)
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Ver Historial de Modificaciones")
+                        Text("Ver Historial")
                     }
                 }
             }

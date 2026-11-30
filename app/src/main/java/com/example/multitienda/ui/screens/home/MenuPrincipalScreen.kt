@@ -40,6 +40,11 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.example.multitienda.modelo.PerfilAcceso
+import com.example.multitienda.modelo.PerfilAuditor
+import com.example.multitienda.modelo.PerfilBodega
+import com.example.multitienda.modelo.PerfilGerencial
+import com.example.multitienda.modelo.PerfilOperador
 
 @Composable
 fun MenuPrincipalScreen(
@@ -60,9 +65,9 @@ fun MenuPrincipalScreen(
     onNavigateToPerfil: () -> Unit = {},
     onCambiarTienda: () -> Unit = {}
 ) {
-    val esGerencial = rol.contains("Gerencial", ignoreCase = true) || rol.contains("Gerente", ignoreCase = true)
-    val esBodega = rol.contains("Bodega", ignoreCase = true)
-    val esOperador = !esGerencial && !esBodega
+    // Polimorfismo POO (IE 1.3.1): Resolución dinámica de privilegios según la subclase de PerfilAcceso
+    val perfil: PerfilAcceso = PerfilAcceso.desdeRol(rol)
+    val esRedGlobal = perfil.operaEnRedGlobal()
 
     Column(
         modifier = Modifier
@@ -85,7 +90,7 @@ fun MenuPrincipalScreen(
                 color = MaterialTheme.colorScheme.primary
             )
             Text(
-                text = rol,
+                text = "${perfil.tituloPuesto} (Nivel ${perfil.nivelAcceso})",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -113,20 +118,20 @@ fun MenuPrincipalScreen(
                     Spacer(modifier = Modifier.width(10.dp))
                     Column {
                         Text(
-                            text = if (esGerencial) "Visión de Red:" else "Sucursal Activa:",
+                            text = if (esRedGlobal) "Visión de Red:" else "Sucursal Activa:",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f)
                         )
                         Text(
-                            text = if (esGerencial) "Red Comercial Multi-Tienda" else tiendaActiva,
+                            text = if (esRedGlobal) "Red Comercial Multi-Tienda" else tiendaActiva,
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onPrimaryContainer
                         )
                     }
                 }
-                TextButton(onClick = if (esGerencial) onNavigateToAdminTiendas else onCambiarTienda) {
-                    Text(if (esGerencial) "Tiendas" else "Cambiar")
+                TextButton(onClick = if (perfil.puedeAdministrarTiendas()) onNavigateToAdminTiendas else onCambiarTienda) {
+                    Text(if (perfil.puedeAdministrarTiendas()) "Tiendas" else "Cambiar")
                 }
             }
         }
@@ -136,7 +141,7 @@ fun MenuPrincipalScreen(
         // Acceso directo a Mi Perfil
         OpcionMenuCard(
             titulo = "Mi Perfil",
-            descripcion = "Consulta tus datos de usuario o cierra tu sesión",
+            descripcion = "Consulta tus privilegios de acceso o cierra tu sesión",
             icono = Icons.Default.Person,
             colorContenedor = MaterialTheme.colorScheme.surfaceVariant,
             colorTexto = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -146,156 +151,183 @@ fun MenuPrincipalScreen(
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        // ==========================================
-        // FUNCIONALIDADES SEGÚN PERFIL DE USUARIO
-        // ==========================================
+        // Título dinámico provisto por polimorfismo
+        Text(
+            text = perfil.obtenerTituloSeccionMenu(),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.primary
+        )
+        Spacer(modifier = Modifier.height(10.dp))
 
-        if (esOperador) {
-            // 1.1 PERFIL OPERADOR
-            Text(
-                text = "Herramientas de Operador",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary
-            )
-            Spacer(modifier = Modifier.height(10.dp))
+        // ====================================================
+        // FUNCIONALIDADES SEGÚN LOS 4 ROLES DIFERENCIADOS
+        // ====================================================
+        when (perfil) {
+            is PerfilOperador -> {
+                OpcionMenuCard(
+                    titulo = "Escanear Producto",
+                    descripcion = "Usa la cámara del teléfono para escanear códigos de barra",
+                    icono = Icons.Default.QrCodeScanner,
+                    colorContenedor = MaterialTheme.colorScheme.secondaryContainer,
+                    colorTexto = MaterialTheme.colorScheme.onSecondaryContainer,
+                    onClick = onNavigateToScanner
+                )
 
-            OpcionMenuCard(
-                titulo = "Escanear Producto",
-                descripcion = "Usa la cámara del teléfono para escanear códigos de barra",
-                icono = Icons.Default.QrCodeScanner,
-                colorContenedor = MaterialTheme.colorScheme.secondaryContainer,
-                colorTexto = MaterialTheme.colorScheme.onSecondaryContainer,
-                onClick = onNavigateToScanner
-            )
+                Spacer(modifier = Modifier.height(10.dp))
 
-            Spacer(modifier = Modifier.height(10.dp))
+                OpcionMenuCard(
+                    titulo = "Registrar Movimiento",
+                    descripcion = "Registra entradas, salidas o ajustes de mercadería",
+                    icono = Icons.Default.EditCalendar,
+                    onClick = onNavigateToAjuste
+                )
 
-            OpcionMenuCard(
-                titulo = "Registrar Movimiento",
-                descripcion = "Registra entradas, salidas o ajustes de mercadería",
-                icono = Icons.Default.EditCalendar,
-                onClick = onNavigateToAjuste
-            )
+                Spacer(modifier = Modifier.height(10.dp))
 
-            Spacer(modifier = Modifier.height(10.dp))
+                OpcionMenuCard(
+                    titulo = "Conteo Físico",
+                    descripcion = "Ingresa y rectifica las cantidades contadas físicamente",
+                    icono = Icons.Default.Inventory2,
+                    onClick = onNavigateToConteo
+                )
+            }
 
-            OpcionMenuCard(
-                titulo = "Conteo Físico",
-                descripcion = "Ingresa y rectifica las cantidades contadas físicamente",
-                icono = Icons.Default.Inventory2,
-                onClick = onNavigateToConteo
-            )
-        } else if (esBodega) {
-            // 1.3 PERFIL ENCARGADO DE BODEGA
-            Text(
-                text = "Herramientas de Bodega",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary
-            )
-            Spacer(modifier = Modifier.height(10.dp))
+            is PerfilBodega -> {
+                OpcionMenuCard(
+                    titulo = "Agregar Producto",
+                    descripcion = "Da de alta un producto nuevo con su stock inicial",
+                    icono = Icons.Default.Add,
+                    colorContenedor = MaterialTheme.colorScheme.secondaryContainer,
+                    colorTexto = MaterialTheme.colorScheme.onSecondaryContainer,
+                    onClick = onNavigateToCrearProducto
+                )
 
-            OpcionMenuCard(
-                titulo = "Agregar Producto",
-                descripcion = "Da de alta un producto nuevo con su stock inicial",
-                icono = Icons.Default.Add,
-                colorContenedor = MaterialTheme.colorScheme.secondaryContainer,
-                colorTexto = MaterialTheme.colorScheme.onSecondaryContainer,
-                onClick = onNavigateToCrearProducto
-            )
+                Spacer(modifier = Modifier.height(10.dp))
 
-            Spacer(modifier = Modifier.height(10.dp))
+                OpcionMenuCard(
+                    titulo = "Consultar Stock Disponible",
+                    descripcion = "Revisa el catálogo completo de productos y existencias",
+                    icono = Icons.Default.Inventory2,
+                    colorContenedor = MaterialTheme.colorScheme.secondaryContainer,
+                    colorTexto = MaterialTheme.colorScheme.onSecondaryContainer,
+                    onClick = onNavigateToCatalogo
+                )
 
-            OpcionMenuCard(
-                titulo = "Consultar Stock Disponible",
-                descripcion = "Revisa el catálogo completo de productos y existencias",
-                icono = Icons.Default.Inventory2,
-                colorContenedor = MaterialTheme.colorScheme.secondaryContainer,
-                colorTexto = MaterialTheme.colorScheme.onSecondaryContainer,
-                onClick = onNavigateToCatalogo
-            )
+                Spacer(modifier = Modifier.height(10.dp))
 
-            Spacer(modifier = Modifier.height(10.dp))
+                OpcionMenuCard(
+                    titulo = "Control de Diferencias",
+                    descripcion = "Compara el inventario físico con el sistema para detectar descuadres",
+                    icono = Icons.Default.Rule,
+                    onClick = onNavigateToDiferencias
+                )
 
-            OpcionMenuCard(
-                titulo = "Control de Diferencias",
-                descripcion = "Compara el inventario físico con el sistema para detectar descuadres",
-                icono = Icons.Default.Rule,
-                onClick = onNavigateToDiferencias
-            )
+                Spacer(modifier = Modifier.height(10.dp))
 
-            Spacer(modifier = Modifier.height(10.dp))
+                OpcionMenuCard(
+                    titulo = "Alertas de Reposición",
+                    descripcion = "Revisa productos con stock crítico y solicita reabastecimiento",
+                    icono = Icons.Default.Warning,
+                    onClick = onNavigateToAlertas
+                )
+            }
 
-            OpcionMenuCard(
-                titulo = "Alertas de Reposición",
-                descripcion = "Revisa productos con stock crítico y solicita reabastecimiento",
-                icono = Icons.Default.Warning,
-                onClick = onNavigateToAlertas
-            )
-        } else if (esGerencial) {
-            // 1.2 PERFIL GERENCIAL
-            Text(
-                text = "Herramientas Gerenciales",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary
-            )
-            Spacer(modifier = Modifier.height(10.dp))
+            is PerfilAuditor -> {
+                OpcionMenuCard(
+                    titulo = "Auditoría de Diferencias de Stock",
+                    descripcion = "Fiscaliza descalces entre el stock teórico y el conteo en sala",
+                    icono = Icons.Default.Rule,
+                    colorContenedor = MaterialTheme.colorScheme.secondaryContainer,
+                    colorTexto = MaterialTheme.colorScheme.onSecondaryContainer,
+                    onClick = onNavigateToDiferencias
+                )
 
-            OpcionMenuCard(
-                titulo = "Tablero Analítico (Dashboard)",
-                descripcion = "Visualiza métricas clave, volumen de stock y productos críticos",
-                icono = Icons.Default.Assessment,
-                colorContenedor = MaterialTheme.colorScheme.secondaryContainer,
-                colorTexto = MaterialTheme.colorScheme.onSecondaryContainer,
-                onClick = onNavigateToDashboard
-            )
+                Spacer(modifier = Modifier.height(10.dp))
 
-            Spacer(modifier = Modifier.height(10.dp))
+                OpcionMenuCard(
+                    titulo = "Historial de Modificaciones",
+                    descripcion = "Audita la trazabilidad completa de entradas, salidas y conteos",
+                    icono = Icons.Default.History,
+                    colorContenedor = MaterialTheme.colorScheme.secondaryContainer,
+                    colorTexto = MaterialTheme.colorScheme.onSecondaryContainer,
+                    onClick = onNavigateToHistorial
+                )
 
-            OpcionMenuCard(
-                titulo = "Auditoría de Existencias Globales",
-                descripcion = "Revisa el catálogo consolidado de productos en toda la red",
-                icono = Icons.Default.Category,
-                onClick = onNavigateToCatalogo
-            )
+                Spacer(modifier = Modifier.height(10.dp))
 
-            Spacer(modifier = Modifier.height(10.dp))
+                OpcionMenuCard(
+                    titulo = "Verificar Catálogo y Existencias",
+                    descripcion = "Inspecciona fichas de productos y ejecuta conteos verificadores",
+                    icono = Icons.Default.Inventory2,
+                    onClick = onNavigateToCatalogo
+                )
 
-            OpcionMenuCard(
-                titulo = "Alertas de Quiebre de Stock",
-                descripcion = "Monitorea artículos bajo stock mínimo en las sucursales",
-                icono = Icons.Default.Warning,
-                onClick = onNavigateToAlertas
-            )
+                Spacer(modifier = Modifier.height(10.dp))
 
-            Spacer(modifier = Modifier.height(10.dp))
+                OpcionMenuCard(
+                    titulo = "Exportar Informe de Auditoría",
+                    descripcion = "Genera reportes de fiscalización en formato Excel o CSV",
+                    icono = Icons.Default.FileDownload,
+                    onClick = onNavigateToExportar
+                )
+            }
 
-            OpcionMenuCard(
-                titulo = "Historial de Modificaciones",
-                descripcion = "Revisa el registro de auditoría de movimientos y transacciones",
-                icono = Icons.Default.History,
-                onClick = onNavigateToHistorial
-            )
+            is PerfilGerencial -> {
+                OpcionMenuCard(
+                    titulo = "Tablero Analítico (Dashboard)",
+                    descripcion = "Visualiza métricas clave, volumen de stock y productos críticos",
+                    icono = Icons.Default.Assessment,
+                    colorContenedor = MaterialTheme.colorScheme.secondaryContainer,
+                    colorTexto = MaterialTheme.colorScheme.onSecondaryContainer,
+                    onClick = onNavigateToDashboard
+                )
 
-            Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(10.dp))
 
-            OpcionMenuCard(
-                titulo = "Administración de Tiendas",
-                descripcion = "Gestiona las sucursales y bodegas habilitadas para operar",
-                icono = Icons.Default.Store,
-                onClick = onNavigateToAdminTiendas
-            )
+                OpcionMenuCard(
+                    titulo = "Auditoría de Existencias Globales",
+                    descripcion = "Revisa el catálogo consolidado de productos en toda la red",
+                    icono = Icons.Default.Category,
+                    onClick = onNavigateToCatalogo
+                )
 
-            Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(10.dp))
 
-            OpcionMenuCard(
-                titulo = "Exportar Reportes",
-                descripcion = "Genera y descarga informes consolidados en Excel o CSV",
-                icono = Icons.Default.FileDownload,
-                onClick = onNavigateToExportar
-            )
+                OpcionMenuCard(
+                    titulo = "Alertas de Quiebre de Stock",
+                    descripcion = "Monitorea artículos bajo stock mínimo en las sucursales",
+                    icono = Icons.Default.Warning,
+                    onClick = onNavigateToAlertas
+                )
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                OpcionMenuCard(
+                    titulo = "Historial de Modificaciones",
+                    descripcion = "Revisa el registro de auditoría de movimientos y transacciones",
+                    icono = Icons.Default.History,
+                    onClick = onNavigateToHistorial
+                )
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                OpcionMenuCard(
+                    titulo = "Administración de Tiendas",
+                    descripcion = "Gestiona las sucursales y bodegas habilitadas para operar",
+                    icono = Icons.Default.Store,
+                    onClick = onNavigateToAdminTiendas
+                )
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                OpcionMenuCard(
+                    titulo = "Exportar Reportes",
+                    descripcion = "Genera y descarga informes consolidados en Excel o CSV",
+                    icono = Icons.Default.FileDownload,
+                    onClick = onNavigateToExportar
+                )
+            }
         }
     }
 }
@@ -345,4 +377,3 @@ private fun OpcionMenuCard(
         }
     }
 }
-

@@ -29,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.multitienda.modelo.PerfilAcceso
 import com.example.multitienda.ui.components.BotonAccion
 import com.example.multitienda.viewmodel.ProductoViewModel
 
@@ -43,10 +44,7 @@ fun DetalleProductoScreen(
     onVolver: () -> Unit = {}
 ) {
     val producto by viewModel.detalle.collectAsState()
-
-    val esGerencial = rol.contains("Gerencial", ignoreCase = true) || rol.contains("Gerente", ignoreCase = true)
-    val esBodega = rol.contains("Bodega", ignoreCase = true)
-    val esOperador = !esGerencial && !esBodega
+    val perfil = PerfilAcceso.desdeRol(rol)
 
     LaunchedEffect(productoId) {
         viewModel.cargarDetalle(productoId)
@@ -141,25 +139,32 @@ fun DetalleProductoScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            if (esOperador) {
-                BotonAccion(
-                    texto = "Registrar Conteo Físico",
-                    onClick = { onConteo(productoActual.id) }
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-            } else if (esBodega) {
+            if (perfil.puedeCrearEditarEliminarProductos()) {
                 BotonAccion(
                     texto = "Editar Producto",
                     onClick = { onEditar(productoActual.id) }
                 )
                 Spacer(modifier = Modifier.height(8.dp))
-                OutlinedButton(
-                    onClick = { onConteo(productoActual.id) },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("Registrar Conteo Físico")
+            }
+
+            if (perfil.puedeRegistrarConteoFisico()) {
+                if (perfil.puedeCrearEditarEliminarProductos()) {
+                    OutlinedButton(
+                        onClick = { onConteo(productoActual.id) },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Registrar Conteo Físico")
+                    }
+                } else {
+                    BotonAccion(
+                        texto = "Registrar Conteo Físico",
+                        onClick = { onConteo(productoActual.id) }
+                    )
                 }
                 Spacer(modifier = Modifier.height(8.dp))
+            }
+
+            if (perfil.puedeCrearEditarEliminarProductos()) {
                 Button(
                     onClick = { onEliminar(productoActual.id) },
                     modifier = Modifier.fillMaxWidth(),
