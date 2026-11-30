@@ -1,9 +1,9 @@
 # MultiTienda — App Mobile de Inventario con Escaneo de Códigos
 
 > **Institución:** Duoc UC — Escuela de Informática y Telecomunicaciones | CITT  
-> **Asignatura:** `DSY1105` — Desarrollo de Aplicaciones Móviles  
+> **Asignatura:** `DSY1105` — Desarrollo de Aplicaciones Móviles (Evaluación Final Transversal)  
 > **Caso:** BexAI — Inventario Descentralizado Multi-Tienda y Bodegas  
-> **Arquitectura:** MVVM (*Model - View - ViewModel*) + *Repository Pattern* + *Single-Activity*  
+> **Arquitectura:** MVVM (*Model - View - ViewModel*) + *Repository Pattern* + *Single-Activity* + POO Polimórfico  
 > **Tecnologías:** Kotlin `2.2.10`, Jetpack Compose (Material 3), Room 3 (SQLite), CameraX, Google ML Kit Barcode Scanning, Android Vibrator / VibratorManager API.
 
 ---
@@ -12,39 +12,51 @@
 
 | Integrante | Responsabilidad Principal en el Proyecto |
 | :--- | :--- |
-| **Patricio Céspedes** | Autenticación, Perfiles de Usuario, Navegación Principal, Componentes Reutilizables y Operaciones de Terreno |
+| **Patricio Céspedes** | Autenticación y Registro de Usuarios, Jerarquía POO Polimórfica de 4 Roles (`PerfilAcceso`), Navegación Principal, Componentes Reutilizables y Operaciones de Terreno |
 | **Daniel Aedo** | Persistencia Local (Room SQLite), Repositorios, Catálogo CRUD, Conteo Físico, Control de Diferencias e Historial |
-| **Angelo Valenzuela** | Recursos Nativos (Cámara CameraX + ML Kit y Respuesta Háptica), Dashboard Gerencial, Alertas de Quiebre y Exportación de Reportes |
+| **Angelo Ponce** | Recursos Nativos (Cámara CameraX + ML Kit y Respuesta Háptica), Dashboard Gerencial, Alertas de Quiebre, Personalización Visual y Exportación de Reportes |
 
 ---
 
-## Credenciales y Perfiles de Acceso
+## Credenciales y los 4 Perfiles de Acceso Diferenciados
 
-La aplicación cuenta con **3 perfiles de usuario diferenciados** según las responsabilidades definidas en el Caso BexAI. En `LoginScreen` puedes escribir las credenciales manualmente o tocar los **chips de selección rápida** (*Operador*, *Encargado Bodega*, *Gerencial*) para autocompletar en un clic:
+La aplicación cuenta con **4 roles de usuario con privilegios diferenciados** gestionados mediante herencia y polimorfismo en `PerfilAcceso.kt`, además de un flujo de **Registro de Nuevos Usuarios** (`RegistroUsuarioScreen.kt`). En `LoginScreen` puedes escribir las credenciales manualmente, registrar una cuenta nueva o tocar los **4 chips de selección rápida** para autocompletar en un clic:
 
-| Perfil de Usuario | Correo Corporativo | Contraseña | Permisos y Herramientas en la Aplicación |
+| Rol / Perfil | Correo Corporativo | Contraseña | Nivel y Privilegios Habilitados en la Aplicación |
 | :--- | :--- | :---: | :--- |
-| **Operador de Terreno** | `test1@bexai.cl` / `operador@bexai.cl` | `1234` *(o `123456`)* | • Seleccionar tienda o bodega activa<br>• **Escanear Producto** con cámara (CameraX + ML Kit)<br>• **Registrar Movimiento** directo (Entrada, Salida, Ajuste)<br>• **Conteo Físico** y rectificación en pasillo |
-| **Encargado de Bodega** | `test2@bexai.cl` / `bodega@bexai.cl` | `1234` *(o `123456`)* | • Seleccionar tienda o bodega activa<br>• **Agregar Producto** nuevo al catálogo<br>• **Consultar Stock Disponible** (Catálogo completo)<br>• **Control de Diferencias** (Sistema vs Físico)<br>• **Alertas de Reposición** y solicitud de abastecimiento |
-| **Perfil Gerencial** | `test3@bexai.cl` / `gerente@bexai.cl` | `1234` *(o `admin123`)* | • **Tablero Analítico (Dashboard)** con KPIs en tiempo real<br>• **Auditoría de Existencias Globales**<br>• **Alertas de Quiebre de Stock**<br>• **Historial de Modificaciones** (Trazabilidad completa)<br>• **Administración de Tiendas** habilitadas<br>• **Exportar Reportes** (Excel `.xlsx` / `.csv`) |
+| **1. Operador de Terreno** | `test1@bexai.cl` / `operador@bexai.cl` | `1234` *(o `123456`)* | • Seleccionar tienda o bodega activa<br>• **Escanear Producto** con cámara (CameraX + ML Kit)<br>• **Registrar Movimiento** directo (Entrada, Salida, Ajuste / Conteo)<br>• **Conteo Físico** y rectificación en pasillo |
+| **2. Encargado de Bodega** | `test2@bexai.cl` / `bodega@bexai.cl` | `1234` *(o `123456`)* | • Seleccionar tienda o bodega activa<br>• **Agregar, Editar y Eliminar Productos** del catálogo maestro<br>• **Consultar Stock Disponible** (Catálogo completo)<br>• **Control de Diferencias** (Sistema vs Físico)<br>• **Alertas de Reposición** y solicitud de abastecimiento |
+| **3. Auditor de Calidad** | `test4@bexai.cl` / `auditor@bexai.cl` | `1234` *(o `123456`)* | • Seleccionar sucursal auditada<br>• **Auditoría de Diferencias de Stock** (Fiscalización teórico vs físico)<br>• **Historial de Modificaciones** (Trazabilidad completa de transacciones)<br>• **Verificar Catálogo y Existencias** (Inspección y conteo verificador)<br>• **Exportar Informe de Auditoría** (Excel `.xlsx` / `.csv`) |
+| **4. Perfil Gerencial** | `test3@bexai.cl` / `gerente@bexai.cl` | `1234` *(o `admin123`)* | • **Tablero Analítico (Dashboard)** con KPIs en tiempo real<br>• **Auditoría de Existencias Globales**<br>• **Alertas de Quiebre de Stock**<br>• **Historial de Modificaciones** (Trazabilidad de toda la red)<br>• **Administración de Tiendas** habilitadas/suspendidas<br>• **Exportar Reportes** ejecutivos (Excel `.xlsx` / `.csv`) |
 
 ---
 
 ## Funcionalidades e Indicadores de Logro Implementados
 
-1. **Interfaz Estructurada y Navegación Unificada (IE 2.1.1):**
-   - Arquitectura *Single-Activity* (`MainActivity`) con `NavHost` centralizado que adapta dinámicamente `MenuPrincipalScreen` según el perfil autenticado.
-   - Manejo limpio del *Backstack* al iniciar y cerrar sesión (`popUpTo`).
-2. **Formularios Validados con Lógica Desacoplada (IE 2.1.2 / IE 2.2.1):**
+1. **Programación Orientada a Objetos: Herencia, Polimorfismo y Excepciones (IE 1.3.1):**
+   - Clase base abstracta `PerfilAcceso` con 4 subclases polimórficas (`PerfilOperador`, `PerfilBodega`, `PerfilAuditor`, `PerfilGerencial`) que sobrescriben métodos (`override fun`) para resolver dinámicamente permisos y menús, con manejo seguro de excepciones (`try-catch`).
+2. **Interfaz Estructurada, 4 Roles y Registro de Usuarios (IE 2.1.1 / IE 3.1.1):**
+   - Arquitectura *Single-Activity* (`MainActivity`) con `NavHost` centralizado que adapta dinámicamente `MenuPrincipalScreen`, `CatalogoProductosScreen`, `DetalleProductoScreen` y `PerfilUsuarioScreen` según el rol autenticado.
+   - Flujo de **Registro de Usuarios** (`RegistroUsuarioScreen`) con asignación de rol y validaciones en tiempo real.
+3. **Formularios Validados con Lógica Desacoplada (IE 2.1.2 / IE 2.2.1):**
    - Componentes reutilizables (`CustomTextField` y `BotonAccion`) con retroalimentación visual inmediata (bordes de error, íconos de advertencia y mensajes por campo).
    - Validaciones centralizadas en los `ViewModels` mediante flujos reactivos `StateFlow`.
-3. **Animaciones Funcionales (IE 2.2.2):**
+4. **Animaciones Funcionales (IE 2.2.2):**
    - Indicadores de carga animados con `AnimatedVisibility` (`fadeIn` / `fadeOut`) y `CircularProgressIndicator` en botones de acción y pantalla `SplashScreen`.
-4. **Persistencia Local con Room y Patrón Repository (IE 2.3.1):**
-   - Base de datos SQLite local (`AppDatabase`) con tablas relacionales `productos` y `movimientos`, consultas reactivas mediante `Flow` y semilla automática de datos sintéticos (`sembrarSiVacio()`).
-5. **Acceso a Dos Recursos Nativos del Dispositivo (IE 2.4.1):**
+5. **Persistencia Local con Room y Patrón Repository (IE 2.3.1):**
+   - Base de datos SQLite local (`AppDatabase`, nombre `"base_productos"`) con tablas `productos` y `movimientos`, consultas reactivas mediante `Flow`, semilla automática (`sembrarSiVacio()`) y persistencia de sucursales habilitadas en `TiendaRepository`.
+6. **Acceso a Dos Recursos Nativos del Dispositivo (IE 2.4.1):**
    - **Recurso Nativo 1 — Cámara y Flash (`android.permission.CAMERA`):** Escaneo en tiempo real con **CameraX** y **Google ML Kit** en `ScannerScreen`, con solicitud segura de permisos en tiempo de ejecución y alternativa de entrada manual.
    - **Recurso Nativo 2 — Motor Háptico / Vibración (`android.permission.VIBRATE`):** Confirmación táctil mediante `HapticFeedbackHelper` compatible con `VibratorManager` (Android 12+) y `Vibrator`.
+
+---
+
+## Documentación Técnica y Planificación (`docs/`)
+
+Toda la documentación de estudio, defensa técnica y planificación de la Evaluación Final Transversal se encuentra organizada en la carpeta [`docs/`](docs/):
+* [`docs/PLAN_ENTREGA_FINAL_EFT.md`](docs/PLAN_ENTREGA_FINAL_EFT.md) — Checklist de la rúbrica EFT y plan de trabajo conjunto Fase a Fase para los 3 integrantes.
+* [`docs/GUIA_ESTUDIO_EQUIPO.md`](docs/GUIA_ESTUDIO_EQUIPO.md) — Guía maestra de estudio (MVVM, Room, Compose, recursos nativos y recetario de modificaciones en vivo).
+* [`docs/PREGUNTAS_RONDA_TECNICA.md`](docs/PREGUNTAS_RONDA_TECNICA.md) — Mapa rápido *"¿Dónde está cada cosa en el código?"* con archivo y línea exacta para la defensa oral.
 
 ---
 
@@ -62,14 +74,15 @@ com.example.multitienda/
 │       ├── ProductoRepository.kt          # Gestión de productos y semilla inicial
 │       ├── MovimientoRepository.kt        # Gestión de historial de transacciones
 │       └── TiendaRepository.kt            # Persistencia de tiendas habilitadas/suspendidas
-├── modelo/                                # Entidades y Modelos de Estado
+├── modelo/                                # Entidades, POO Polimórfico y Modelos de Estado
+│   ├── PerfilAcceso.kt                    # Clase abstracta y 4 subclases polimórficas de rol (IE 1.3.1)
 │   ├── Producto.kt                        # @Entity tabla "productos"
 │   ├── Movimiento.kt                      # @Entity tabla "movimientos"
 │   └── ProductoFormModel.kt               # Estado y errores de formulario de producto
 ├── viewmodel/                             # Capa ViewModel (Lógica de Negocio y StateFlow)
-│   ├── LoginViewModel.kt                  # Autenticación y selección rápida de perfiles
+│   ├── LoginViewModel.kt                  # Autenticación, registro de usuarios y selección de 4 roles
 │   ├── ProductoViewModel.kt               # CRUD de productos, búsqueda y conteo físico
-│   ├── AjusteViewModel.kt                 # Cálculo y validación de entradas/salidas
+│   ├── AjusteViewModel.kt                 # Cálculo y validación de entradas/salidas/conteos
 │   ├── DashboardViewModel.kt              # Cálculo reactivo de KPIs gerenciales
 │   ├── HistorialViewModel.kt              # Filtrado reactivo de movimientos
 │   └── ReposicionViewModel.kt             # Solicitudes de reposición por quiebre
@@ -90,10 +103,11 @@ com.example.multitienda/
     │   ├── Theme.kt
     │   └── Type.kt
     └── screens/                           # Pantallas Organizadas por Dominio
-        ├── auth/                          # Inicio y Autenticación
+        ├── auth/                          # Inicio, Autenticación y Registro
         │   ├── SplashScreen.kt
-        │   └── LoginScreen.kt
-        ├── home/                          # Menú Principal, Perfil y Sucursal (3 roles)
+        │   ├── LoginScreen.kt
+        │   └── RegistroUsuarioScreen.kt
+        ├── home/                          # Menú Principal, Perfil y Sucursal (4 roles)
         │   ├── MenuPrincipalScreen.kt
         │   ├── PerfilUsuarioScreen.kt
         │   └── SeleccionTiendaScreen.kt
@@ -164,3 +178,11 @@ Sigue estos **3 pasos rápidos** para levantarlo en **Rabbit 1**:
      ```
    - Si el PC del laboratorio no tiene descargado **Android SDK Platform 37**, ve a **Tools ➔ SDK Manager**, marca la casilla **Android API 37** y presiona **Apply** (se instala en la carpeta del usuario sin pedir permisos de administrador).
    - Presiona **Sync Project with Gradle Files** (ícono del elefante) y ejecuta la app.
+
+---
+
+### Solución Rápida si el Emulador de Android Studio se Queda Pegado
+Si en tu PC el emulador virtual (AVD) se queda congelado o no inicia la aplicación (`Waiting for target device to come online`):
+1. Abre el panel **Device Manager** en el borde derecho de Android Studio.
+2. Haz clic en los **tres puntos (`⋮`)** al lado de tu emulador y selecciona **Stop** (o cierra la ventana del emulador).
+3. Vuelve a hacer clic en los **tres puntos (`⋮`)** y selecciona **Cold Boot Now** (reinicia Android desde cero ignorando el snapshot congelado). Si aún sigue pegado, selecciona **Wipe Data** y luego dale a **Play (▶)**.
