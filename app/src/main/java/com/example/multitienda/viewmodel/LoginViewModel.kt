@@ -2,6 +2,7 @@ package com.example.multitienda.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.multitienda.modelo.PerfilAcceso
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -18,29 +19,59 @@ data class LoginUiState(
     val isLoading: Boolean = false
 )
 
+data class RegistroUiState(
+    val nombre: String = "",
+    val email: String = "",
+    val password: String = "",
+    val confirmarPassword: String = "",
+    val rolSeleccionado: String = "Operador",
+    val errorNombre: String? = null,
+    val errorEmail: String? = null,
+    val errorPassword: String? = null,
+    val errorConfirmarPassword: String? = null,
+    val isLoading: Boolean = false,
+    val registroCompletado: Boolean = false
+)
+
 data class LoginCredenciales(
     val nombre: String,
     val puesto: String,
-    val rol: String
+    val rol: String,
+    val passwordPropia: String = "1234"
 )
 
-private val PASSWORDS = setOf("1234", "123456", "admin123")
+private val PASSWORDS_DEMO = setOf("1234", "123456", "admin123")
 
-private val USUARIOS = mapOf(
-    "test1@bexai.cl" to LoginCredenciales("Patricio Céspedes", "Operador de Terreno", "Operador"),
-    "test2@bexai.cl" to LoginCredenciales("Daniel Aedo", "Encargado de Bodega", "Bodega"),
-    "test3@bexai.cl" to LoginCredenciales("Angelo Ponce", "Gerencial", "Gerencial"),
-    "test4@bexai.cl" to LoginCredenciales("Sofía Morales", "Auditor de Calidad", "Auditor"),
-    "operador@bexai.cl" to LoginCredenciales("Patricio Céspedes", "Operador de Terreno", "Operador"),
-    "bodega@bexai.cl" to LoginCredenciales("Daniel Aedo", "Encargado de Bodega", "Bodega"),
-    "gerente@bexai.cl" to LoginCredenciales("Angelo Ponce", "Gerencial", "Gerencial"),
-    "auditor@bexai.cl" to LoginCredenciales("Sofía Morales", "Auditor de Calidad", "Auditor")
-)
+/**
+ * Almacén compartido en memoria de cuentas de usuario (los 4 roles base + nuevos registros).
+ * En la Fase 1/2 de Daniel se sincroniza además con la tabla Room `usuarios`.
+ */
+object DirectorioUsuariosMem {
+    private val cuentas = mutableMapOf(
+        "test1@bexai.cl" to LoginCredenciales("Patricio Céspedes", "Operador de Terreno", "Operador"),
+        "test2@bexai.cl" to LoginCredenciales("Daniel Aedo", "Encargado de Bodega", "Bodega"),
+        "test3@bexai.cl" to LoginCredenciales("Angelo Ponce", "Gerencial", "Gerencial"),
+        "test4@bexai.cl" to LoginCredenciales("Sofía Morales", "Auditor de Calidad", "Auditor"),
+        "operador@bexai.cl" to LoginCredenciales("Patricio Céspedes", "Operador de Terreno", "Operador"),
+        "bodega@bexai.cl" to LoginCredenciales("Daniel Aedo", "Encargado de Bodega", "Bodega"),
+        "gerente@bexai.cl" to LoginCredenciales("Angelo Ponce", "Gerencial", "Gerencial"),
+        "auditor@bexai.cl" to LoginCredenciales("Sofía Morales", "Auditor de Calidad", "Auditor")
+    )
+
+    fun buscarPorEmail(email: String): LoginCredenciales? = cuentas[email.trim().lowercase()]
+
+    fun registrarCuenta(email: String, credenciales: LoginCredenciales) {
+        cuentas[email.trim().lowercase()] = credenciales
+    }
+}
 
 class LoginViewModel : ViewModel() {
 
     private val _state = MutableStateFlow(LoginUiState())
     val state: StateFlow<LoginUiState> = _state.asStateFlow()
+
+    private val _registroState = MutableStateFlow(RegistroUiState())
+    val registroState: StateFlow<RegistroUiState> = _registroState.asStateFlow()
 
     private val _loginExitoso = MutableStateFlow<LoginCredenciales?>(null)
     val loginExitoso: StateFlow<LoginCredenciales?> = _loginExitoso.asStateFlow()
@@ -80,16 +111,19 @@ class LoginViewModel : ViewModel() {
         var errorEmail: String? = null
         var errorPassword: String? = null
 
+        val cuenta = DirectorioUsuariosMem.buscarPorEmail(email)
+
         if (email.isEmpty()) {
             errorEmail = "El correo es obligatorio"
         } else if (!email.contains("@")) {
             errorEmail = "Correo inválido"
-        } else if (USUARIOS[email] == null) {
+        } else if (cuenta == null) {
             errorEmail = "Usuario no registrado"
         }
+
         if (password.isEmpty()) {
             errorPassword = "La contraseña es obligatoria"
-        } else if (!PASSWORDS.contains(password)) {
+        } else if (cuenta != null && password != cuenta.passwordPropia && !PASSWORDS_DEMO.contains(password)) {
             errorPassword = "Contraseña incorrecta"
         }
 
@@ -100,7 +134,7 @@ class LoginViewModel : ViewModel() {
             )
         }
 
-        if (errorEmail != null || errorPassword != null) {
+        if (errorEmail != null || errorPassword != null || cuenta == null) {
             return
         }
 
@@ -109,8 +143,102 @@ class LoginViewModel : ViewModel() {
         viewModelScope.launch {
             delay(350)
             _state.update { it.copy(isLoading = false) }
-            _loginExitoso.value = USUARIOS[email]!!
+            _loginExitoso.value = cuenta
         }
+    }
+
+    // ==========================================
+    // LÓGICA DE REGISTRO DE USUARIOS (FASE 2)
+    // ==========================================
+
+    fun onRegistroNombreChange(valor: String) {
+        _registroState.update { it.copy(nombre = valor, errorNombre = null) }
+    }
+
+    fun onRegistroEmailChange(valor: String) {
+        _registroState.update { it.copy(email = valor, errorEmail = null) }
+    }
+
+    fun onRegistroPasswordChange(valor: String) {
+        _registroState.update { it.copy(password = valor, errorPassword = null) }
+    }
+
+    fun onRegistroConfirmarPasswordChange(valor: String) {
+        _registroState.update { it.copy(confirmarPassword = valor, errorConfirmarPassword = null) }
+    }
+
+    fun onRegistroRolChange(rol: String) {
+        _registroState.update { it.copy(rolSeleccionado = rol) }
+    }
+
+    fun registrarUsuario() {
+        val r = _registroState.value
+        val nombre = r.nombre.trim()
+        val email = r.email.trim().lowercase()
+        val pass = r.password.trim()
+        val confirmar = r.confirmarPassword.trim()
+
+        val errorNombre = when {
+            nombre.isEmpty() -> "El nombre completo es obligatorio"
+            nombre.length < 3 -> "Ingrese al menos 3 caracteres"
+            else -> null
+        }
+
+        val errorEmail = when {
+            email.isEmpty() -> "El correo es obligatorio"
+            !email.contains("@") || !email.contains(".") -> "Ingrese un correo electrónico válido"
+            DirectorioUsuariosMem.buscarPorEmail(email) != null -> "Ya existe una cuenta registrada con este correo"
+            else -> null
+        }
+
+        val errorPass = when {
+            pass.isEmpty() -> "La contraseña es obligatoria"
+            pass.length < 4 -> "La contraseña debe tener mínimo 4 caracteres"
+            else -> null
+        }
+
+        val errorConfirmar = when {
+            confirmar.isEmpty() -> "Confirme su contraseña"
+            confirmar != pass -> "Las contraseñas no coinciden"
+            else -> null
+        }
+
+        if (listOf(errorNombre, errorEmail, errorPass, errorConfirmar).any { it != null }) {
+            _registroState.update {
+                it.copy(
+                    errorNombre = errorNombre,
+                    errorEmail = errorEmail,
+                    errorPassword = errorPass,
+                    errorConfirmarPassword = errorConfirmar
+                )
+            }
+            return
+        }
+
+        _registroState.update { it.copy(isLoading = true) }
+
+        viewModelScope.launch {
+            delay(400)
+            // Resolución polimórfica del puesto según el rol elegido
+            val perfil = PerfilAcceso.desdeRol(r.rolSeleccionado)
+            val nuevasCredenciales = LoginCredenciales(
+                nombre = nombre,
+                puesto = perfil.tituloPuesto,
+                rol = perfil.codigoRol,
+                passwordPropia = pass
+            )
+            DirectorioUsuariosMem.registrarCuenta(email, nuevasCredenciales)
+            _registroState.update {
+                it.copy(
+                    isLoading = false,
+                    registroCompletado = true
+                )
+            }
+        }
+    }
+
+    fun consumirRegistroCompletado() {
+        _registroState.value = RegistroUiState()
     }
 
     fun consumirLogin() {
