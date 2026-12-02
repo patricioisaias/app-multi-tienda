@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlin.time.Duration.Companion.milliseconds
 
 data class EditarPerfilUiState(
     val nombre: String = "",
@@ -132,7 +133,7 @@ class EditarPerfilViewModel(application: Application) : AndroidViewModel(applica
         _state.update { it.copy(isLoading = true) }
 
         viewModelScope.launch {
-            delay(300)
+            delay(300.milliseconds)
             val perfilNuevo = PerfilAcceso.desdeRol(s.rolSeleccionado)
 
             // Persistir los cambios en la tabla Room "usuarios"
