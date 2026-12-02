@@ -29,6 +29,30 @@ interface UsuarioDAO {
     @Query("UPDATE usuarios SET password = :nuevaPassword WHERE email = :email")
     suspend fun actualizarPassword(email: String, nuevaPassword: String): Int
 
+    /**
+     * Actualiza nombre, puesto y rol del usuario (y opcionalmente su clave)
+     * en todas las cuentas que coincidan con el nombre y rol originales.
+     * Se usa desde la pantalla "Editar Mi Perfil".
+     */
+    @Query(
+        """
+        UPDATE usuarios
+        SET nombre = :nuevoNombre,
+            puesto = :nuevoPuesto,
+            rol = :nuevoRol,
+            password = COALESCE(:nuevaPassword, password)
+        WHERE nombre = :nombreOriginal AND rol = :rolOriginal
+        """
+    )
+    suspend fun actualizarPerfil(
+        nombreOriginal: String,
+        rolOriginal: String,
+        nuevoNombre: String,
+        nuevoPuesto: String,
+        nuevoRol: String,
+        nuevaPassword: String?
+    ): Int
+
     @Query("SELECT COUNT(*) FROM usuarios")
     suspend fun contarUsuarios(): Int
 }
