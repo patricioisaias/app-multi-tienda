@@ -1,7 +1,10 @@
 package com.example.multitienda.viewmodel
 
-import androidx.lifecycle.ViewModel
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.multitienda.data.local.AppDatabase
+import com.example.multitienda.data.repository.UsuarioRepository
 import com.example.multitienda.modelo.PerfilAcceso
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,7 +30,11 @@ data class EditarPerfilUiState(
  * ViewModel dedicado a la modificación del perfil del usuario activo (Fase 2 - Angelo).
  * Valida cambios de nombre, rol polimórfico y cambio opcional de contraseña.
  */
-class EditarPerfilViewModel : ViewModel() {
+class EditarPerfilViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val usuarioRepository = UsuarioRepository(
+        AppDatabase.getDatabase(application).usuarioDAO()
+    )
 
     private val _state = MutableStateFlow(EditarPerfilUiState())
     val state: StateFlow<EditarPerfilUiState> = _state.asStateFlow()
@@ -128,8 +135,8 @@ class EditarPerfilViewModel : ViewModel() {
             delay(300)
             val perfilNuevo = PerfilAcceso.desdeRol(s.rolSeleccionado)
 
-            // Sincronizar cambios con el directorio de usuarios en memoria para sesiones futuras
-            sincronizarDirectorioUsuarios(
+            // Persistir los cambios en la tabla Room "usuarios"
+            persistirPerfil(
                 nuevoNombre = nombreLimpio,
                 perfilNuevo = perfilNuevo,
                 nuevaPassword = if (intentaCambiarPass) nuevaPass else null
@@ -153,39 +160,20 @@ class EditarPerfilViewModel : ViewModel() {
         }
     }
 
-    private fun sincronizarDirectorioUsuarios(
+    private suspend fun persistirPerfil(
         nuevoNombre: String,
         perfilNuevo: PerfilAcceso,
         nuevaPassword: String?
     ) {
         try {
-            val emailsBase = listOf(
-                "test1@bexai.cl",
-                "test2@bexai.cl",
-                "test3@bexai.cl",
-                "test4@bexai.cl",
-                "operador@bexai.cl",
-                "bodega@bexai.cl",
-                "gerente@bexai.cl",
-                "auditor@bexai.cl"
+            usuarioRepository.actualizarPerfil(
+                nombreOriginal = nombreOriginal,
+                rolOriginal = rolOriginal,
+                nuevoNombre = nuevoNombre,
+                nuevoPuesto = perfilNuevo.tituloPuesto,
+                nuevoRol = perfilNuevo.codigoRol,
+                nuevaPassword = nuevaPassword
             )
-            emailsBase.forEach { email ->
-                val existente = DirectorioUsuariosMem.buscarPorEmail(email)
-                if (existente != null &&
-                    existente.nombre.equals(nombreOriginal, ignoreCase = true) &&
-                    existente.rol.equals(rolOriginal, ignoreCase = true)
-                ) {
-                    DirectorioUsuariosMem.registrarCuenta(
-                        email = email,
-                        credenciales = existente.copy(
-                            nombre = nuevoNombre,
-                            puesto = perfilNuevo.tituloPuesto,
-                            rol = perfilNuevo.codigoRol,
-                            passwordPropia = nuevaPassword ?: existente.passwordPropia
-                        )
-                    )
-                }
-            }
         } catch (_: Exception) {
             // Manejo seguro: la actualización de la sesión activa continúa normalmente
         }

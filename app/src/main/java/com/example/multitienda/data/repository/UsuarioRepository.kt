@@ -27,6 +27,27 @@ class UsuarioRepository(private val dao: UsuarioDAO) {
         dao.actualizarPassword(email.trim().lowercase(), nuevaPassword) > 0
 
     /**
+     * Persiste los cambios de perfil (nombre, puesto, rol y clave opcional)
+     * del usuario activo en la tabla Room. Devuelve false si no encontró
+     * ninguna cuenta que coincida con el nombre y rol originales.
+     */
+    suspend fun actualizarPerfil(
+        nombreOriginal: String,
+        rolOriginal: String,
+        nuevoNombre: String,
+        nuevoPuesto: String,
+        nuevoRol: String,
+        nuevaPassword: String?
+    ): Boolean = dao.actualizarPerfil(
+        nombreOriginal = nombreOriginal.trim(),
+        rolOriginal = rolOriginal.trim(),
+        nuevoNombre = nuevoNombre.trim(),
+        nuevoPuesto = nuevoPuesto.trim(),
+        nuevoRol = nuevoRol.trim(),
+        nuevaPassword = nuevaPassword
+    ) > 0
+
+    /**
      * Siembra los 4 roles del sistema la primera vez que se abre la app,
      * replicando el patrón de ProductoRepository.sembrarSiVacio().
      */
