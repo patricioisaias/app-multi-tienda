@@ -16,6 +16,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.multitienda.data.repository.TiendaRepository
 import com.example.multitienda.ui.screens.auth.LoginScreen
+import com.example.multitienda.ui.screens.auth.RecuperarPasswordScreen
 import com.example.multitienda.ui.screens.auth.RegistroUsuarioScreen
 import com.example.multitienda.ui.screens.auth.SplashScreen
 import com.example.multitienda.ui.screens.gerencial.AdminTiendasScreen
@@ -89,6 +90,9 @@ fun AppNavigation() {
                 },
                 onNavigateToRegistro = {
                     navController.navigate(AppRoutes.REGISTRO)
+                },
+                onNavigateToRecuperar = {
+                    navController.navigate(AppRoutes.RECUPERAR_PASSWORD)
                 }
             )
         }
@@ -97,6 +101,18 @@ fun AppNavigation() {
         composable(AppRoutes.REGISTRO) {
             RegistroUsuarioScreen(
                 onRegistroExitoso = {
+                    navController.popBackStack()
+                },
+                onVolver = {
+                    navController.popBackStack()
+                }
+            )
+        }
+
+        // 2.2 Recuperación de Contraseña (Fase 2 - Daniel)
+        composable(AppRoutes.RECUPERAR_PASSWORD) {
+            RecuperarPasswordScreen(
+                onRecuperado = {
                     navController.popBackStack()
                 },
                 onVolver = {

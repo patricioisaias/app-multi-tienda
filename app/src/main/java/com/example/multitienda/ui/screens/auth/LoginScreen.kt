@@ -42,7 +42,8 @@ import com.example.multitienda.viewmodel.LoginViewModel
 @Composable
 fun LoginScreen(
     onLoginSuccess: (nombre: String, puesto: String, rol: String) -> Unit,
-    onNavigateToRegistro: () -> Unit = {}
+    onNavigateToRegistro: () -> Unit = {},
+    onNavigateToRecuperar: () -> Unit = {}
 ) {
     val viewModel: LoginViewModel = viewModel()
     val state by viewModel.state.collectAsState()
@@ -181,6 +182,14 @@ fun LoginScreen(
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.primary
+            )
+        }
+
+        TextButton(onClick = onNavigateToRecuperar) {
+            Text(
+                text = "¿Olvidaste tu contraseña?",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }

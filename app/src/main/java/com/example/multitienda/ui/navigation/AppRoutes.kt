@@ -6,6 +6,7 @@ object AppRoutes {
     const val SPLASH = "splash"
     const val LOGIN = "login"
     const val REGISTRO = "registro"
+    const val RECUPERAR_PASSWORD = "recuperar_password"
     const val TIENDAS = "tiendas"
     const val MENU = "menu_principal"
     const val PERFIL = "perfil"
