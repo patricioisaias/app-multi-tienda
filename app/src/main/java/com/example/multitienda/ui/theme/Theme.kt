@@ -1,6 +1,5 @@
 package com.example.multitienda.ui.theme
 
-import android.app.Activity
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
@@ -12,31 +11,64 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
 
 private val DarkColorScheme = darkColorScheme(
-    primary = Purple80,
-    secondary = PurpleGrey80,
-    tertiary = Pink80
+    primary = BexNavyPrimaryDark,
+    onPrimary = BexOnNavyPrimaryDark,
+    primaryContainer = BexNavyContainerDark,
+    onPrimaryContainer = BexOnNavyContainerDark,
+    secondary = BexTealSecondaryDark,
+    onSecondary = BexOnTealSecondaryDark,
+    secondaryContainer = BexTealContainerDark,
+    onSecondaryContainer = BexOnTealContainerDark,
+    tertiary = BexAmberTertiaryDark,
+    onTertiary = BexOnAmberTertiaryDark,
+    tertiaryContainer = BexAmberContainerDark,
+    onTertiaryContainer = BexOnAmberContainerDark,
+    error = BexErrorDark,
+    onError = BexOnErrorDark,
+    errorContainer = BexErrorContainerDark,
+    onErrorContainer = BexOnErrorContainerDark,
+    background = BexBackgroundDark,
+    onBackground = BexOnBackgroundDark,
+    surface = BexSurfaceDark,
+    onSurface = BexOnSurfaceDark,
+    surfaceVariant = BexSurfaceVariantDark,
+    onSurfaceVariant = BexOnSurfaceVariantDark,
+    outline = BexOutlineDark,
+    outlineVariant = BexOutlineVariantDark
 )
 
 private val LightColorScheme = lightColorScheme(
-    primary = Purple40,
-    secondary = PurpleGrey40,
-    tertiary = Pink40
-    /* Other default colors to override
-    background = Color(0xFFFFFBFE),
-    surface = Color(0xFFFFFBFE),
-    onPrimary = Color.White,
-    onSecondary = Color.White,
-    onTertiary = Color.White,
-    onBackground = Color(0xFF1C1B1F),
-    onSurface = Color(0xFF1C1B1F),
-    */
+    primary = BexNavyPrimary,
+    onPrimary = BexOnNavyPrimary,
+    primaryContainer = BexNavyContainer,
+    onPrimaryContainer = BexOnNavyContainer,
+    secondary = BexTealSecondary,
+    onSecondary = BexOnTealSecondary,
+    secondaryContainer = BexTealContainer,
+    onSecondaryContainer = BexOnTealContainer,
+    tertiary = BexAmberTertiary,
+    onTertiary = BexOnAmberTertiary,
+    tertiaryContainer = BexAmberContainer,
+    onTertiaryContainer = BexOnAmberContainer,
+    error = BexError,
+    onError = BexOnError,
+    errorContainer = BexErrorContainer,
+    onErrorContainer = BexOnErrorContainer,
+    background = BexBackgroundLight,
+    onBackground = BexOnBackgroundLight,
+    surface = BexSurfaceLight,
+    onSurface = BexOnSurfaceLight,
+    surfaceVariant = BexSurfaceVariantLight,
+    onSurfaceVariant = BexOnSurfaceVariantLight,
+    outline = BexOutlineLight,
+    outlineVariant = BexOutlineVariantLight
 )
 
 @Composable
 fun MultiTiendaTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
-    // Dynamic color is available on Android 12+
-    dynamicColor: Boolean = true,
+    // Desactivado por defecto para mantener siempre la identidad corporativa BexAI MultiTienda
+    dynamicColor: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val colorScheme = when {
