@@ -10,3 +10,4 @@ public interface MovimientoRepository extends JpaRepository<MovimientoEntity, Lo
 
     List<MovimientoEntity> findByCodigoBarrasOrderByFechaMillisDesc(String codigoBarras);
 }
+

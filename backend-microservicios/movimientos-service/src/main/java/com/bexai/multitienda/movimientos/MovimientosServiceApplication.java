@@ -10,3 +10,4 @@ public class MovimientosServiceApplication {
         SpringApplication.run(MovimientosServiceApplication.class, args);
     }
 }
+

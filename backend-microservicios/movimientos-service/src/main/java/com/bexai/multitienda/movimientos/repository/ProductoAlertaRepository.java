@@ -13,3 +13,4 @@ public interface ProductoAlertaRepository extends JpaRepository<ProductoAlertaEn
     @Query("SELECT p FROM ProductoAlertaEntity p WHERE p.stock <= p.stockMinimo ORDER BY p.stock ASC, p.nombre ASC")
     List<ProductoAlertaEntity> findProductosEnQuiebre();
 }
+

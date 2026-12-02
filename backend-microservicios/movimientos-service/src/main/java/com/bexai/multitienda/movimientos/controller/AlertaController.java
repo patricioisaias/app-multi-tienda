@@ -37,3 +37,4 @@ public class AlertaController {
         return ResponseEntity.ok(service.obtenerResumenAlertas());
     }
 }
+

@@ -108,3 +108,4 @@ public class ProductoAlertaEntity {
         this.stockMinimo = stockMinimo;
     }
 }
+

@@ -50,3 +50,4 @@ Para ejecutar las pruebas de integración del microservicio:
   "tienda": "Bodega Pudahuel (Central)"
 }
 ```
+
