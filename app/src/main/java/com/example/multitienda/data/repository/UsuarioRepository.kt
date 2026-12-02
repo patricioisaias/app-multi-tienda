@@ -20,6 +20,13 @@ class UsuarioRepository(private val dao: UsuarioDAO) {
     suspend fun registrar(usuario: Usuario) = dao.insertar(usuario)
 
     /**
+     * Actualiza la contraseña de un usuario ya registrado.
+     * Devuelve false si el correo no existe en la tabla.
+     */
+    suspend fun actualizarPassword(email: String, nuevaPassword: String): Boolean =
+        dao.actualizarPassword(email.trim().lowercase(), nuevaPassword) > 0
+
+    /**
      * Siembra los 4 roles del sistema la primera vez que se abre la app,
      * replicando el patrón de ProductoRepository.sembrarSiVacio().
      */

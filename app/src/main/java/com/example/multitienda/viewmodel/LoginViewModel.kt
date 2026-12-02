@@ -44,8 +44,6 @@ data class LoginCredenciales(
     val passwordPropia: String = "1234"
 )
 
-private val PASSWORDS_DEMO = setOf("1234", "123456", "admin123")
-
 /**
  * ViewModel de autenticación y registro.
  *
@@ -125,11 +123,9 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
             val cuenta = usuarioRepository.obtenerPorEmail(email)
 
             val errorEmailDb = if (cuenta == null) "Usuario no registrado" else null
-            val errorPasswordDb = if (
-                cuenta != null &&
-                password != cuenta.password &&
-                !PASSWORDS_DEMO.contains(password)
-            ) "Contraseña incorrecta" else null
+            val errorPasswordDb = if (cuenta != null && password != cuenta.password) {
+                "Contraseña incorrecta"
+            } else null
 
             if (errorEmailDb != null || errorPasswordDb != null || cuenta == null) {
                 _state.update {

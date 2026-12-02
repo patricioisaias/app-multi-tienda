@@ -26,6 +26,9 @@ interface UsuarioDAO {
     @Query("SELECT * FROM usuarios ORDER BY nombre ASC")
     fun listarUsuarios(): Flow<List<Usuario>>
 
+    @Query("UPDATE usuarios SET password = :nuevaPassword WHERE email = :email")
+    suspend fun actualizarPassword(email: String, nuevaPassword: String): Int
+
     @Query("SELECT COUNT(*) FROM usuarios")
     suspend fun contarUsuarios(): Int
 }
