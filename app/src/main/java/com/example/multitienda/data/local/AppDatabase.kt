@@ -6,16 +6,18 @@ import androidx.room3.Room
 import androidx.room3.RoomDatabase
 import com.example.multitienda.modelo.Movimiento
 import com.example.multitienda.modelo.Producto
+import com.example.multitienda.modelo.Usuario
 
 @Database(
-    entities = [Producto::class, Movimiento::class],
-    version = 2,
+    entities = [Producto::class, Movimiento::class, Usuario::class],
+    version = 3,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
 
     abstract fun productoDAO(): ProductoDAO
     abstract fun movimientoDAO(): MovimientoDAO
+    abstract fun usuarioDAO(): UsuarioDAO
 
     companion object {
         @Volatile

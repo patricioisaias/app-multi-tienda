@@ -1,8 +1,12 @@
 package com.example.multitienda.viewmodel
 
-import androidx.lifecycle.ViewModel
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.multitienda.data.local.AppDatabase
+import com.example.multitienda.data.repository.UsuarioRepository
 import com.example.multitienda.modelo.PerfilAcceso
+import com.example.multitienda.modelo.Usuario
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -43,29 +47,18 @@ data class LoginCredenciales(
 private val PASSWORDS_DEMO = setOf("1234", "123456", "admin123")
 
 /**
- * Almacén compartido en memoria de cuentas de usuario (los 4 roles base + nuevos registros).
- * En la Fase 1/2 de Daniel se sincroniza además con la tabla Room `usuarios`.
+ * ViewModel de autenticación y registro.
+ *
+ * Desde la Fase 1 (IE 2.3.1) los usuarios ya no viven en memoria: se leen,
+ * insertan y siembran contra la tabla Room "usuarios" a través de
+ * UsuarioRepository. En la Fase 2 se agregará la actualización de contraseña
+ * sobre esa misma tabla.
  */
-object DirectorioUsuariosMem {
-    private val cuentas = mutableMapOf(
-        "test1@bexai.cl" to LoginCredenciales("Patricio Céspedes", "Operador de Terreno", "Operador"),
-        "test2@bexai.cl" to LoginCredenciales("Daniel Aedo", "Encargado de Bodega", "Bodega"),
-        "test3@bexai.cl" to LoginCredenciales("Angelo Ponce", "Gerencial", "Gerencial"),
-        "test4@bexai.cl" to LoginCredenciales("Sofía Morales", "Auditor de Calidad", "Auditor"),
-        "operador@bexai.cl" to LoginCredenciales("Patricio Céspedes", "Operador de Terreno", "Operador"),
-        "bodega@bexai.cl" to LoginCredenciales("Daniel Aedo", "Encargado de Bodega", "Bodega"),
-        "gerente@bexai.cl" to LoginCredenciales("Angelo Ponce", "Gerencial", "Gerencial"),
-        "auditor@bexai.cl" to LoginCredenciales("Sofía Morales", "Auditor de Calidad", "Auditor")
+class LoginViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val usuarioRepository = UsuarioRepository(
+        AppDatabase.getDatabase(application).usuarioDAO()
     )
-
-    fun buscarPorEmail(email: String): LoginCredenciales? = cuentas[email.trim().lowercase()]
-
-    fun registrarCuenta(email: String, credenciales: LoginCredenciales) {
-        cuentas[email.trim().lowercase()] = credenciales
-    }
-}
-
-class LoginViewModel : ViewModel() {
 
     private val _state = MutableStateFlow(LoginUiState())
     val state: StateFlow<LoginUiState> = _state.asStateFlow()
@@ -75,6 +68,12 @@ class LoginViewModel : ViewModel() {
 
     private val _loginExitoso = MutableStateFlow<LoginCredenciales?>(null)
     val loginExitoso: StateFlow<LoginCredenciales?> = _loginExitoso.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            usuarioRepository.sembrarSiVacio()
+        }
+    }
 
     fun onEmailChange(valor: String) {
         _state.update { it.copy(email = valor, errorEmail = null) }
@@ -108,42 +107,44 @@ class LoginViewModel : ViewModel() {
         val email = s.email.trim().lowercase()
         val password = s.password.trim()
 
-        var errorEmail: String? = null
-        var errorPassword: String? = null
-
-        val cuenta = DirectorioUsuariosMem.buscarPorEmail(email)
-
-        if (email.isEmpty()) {
-            errorEmail = "El correo es obligatorio"
-        } else if (!email.contains("@")) {
-            errorEmail = "Correo inválido"
-        } else if (cuenta == null) {
-            errorEmail = "Usuario no registrado"
+        val errorEmail = when {
+            email.isEmpty() -> "El correo es obligatorio"
+            !email.contains("@") -> "Correo inválido"
+            else -> null
         }
+        val errorPassword = if (password.isEmpty()) "La contraseña es obligatoria" else null
 
-        if (password.isEmpty()) {
-            errorPassword = "La contraseña es obligatoria"
-        } else if (cuenta != null && password != cuenta.passwordPropia && !PASSWORDS_DEMO.contains(password)) {
-            errorPassword = "Contraseña incorrecta"
-        }
-
-        _state.update {
-            it.copy(
-                errorEmail = errorEmail,
-                errorPassword = errorPassword
-            )
-        }
-
-        if (errorEmail != null || errorPassword != null || cuenta == null) {
+        if (errorEmail != null || errorPassword != null) {
+            _state.update { it.copy(errorEmail = errorEmail, errorPassword = errorPassword) }
             return
         }
 
         _state.update { it.copy(isLoading = true) }
 
         viewModelScope.launch {
+            val cuenta = usuarioRepository.obtenerPorEmail(email)
+
+            val errorEmailDb = if (cuenta == null) "Usuario no registrado" else null
+            val errorPasswordDb = if (
+                cuenta != null &&
+                password != cuenta.password &&
+                !PASSWORDS_DEMO.contains(password)
+            ) "Contraseña incorrecta" else null
+
+            if (errorEmailDb != null || errorPasswordDb != null || cuenta == null) {
+                _state.update {
+                    it.copy(
+                        isLoading = false,
+                        errorEmail = errorEmailDb,
+                        errorPassword = errorPasswordDb
+                    )
+                }
+                return@launch
+            }
+
             delay(350)
             _state.update { it.copy(isLoading = false) }
-            _loginExitoso.value = cuenta
+            _loginExitoso.value = cuenta.aCredenciales()
         }
     }
 
@@ -187,7 +188,6 @@ class LoginViewModel : ViewModel() {
         val errorEmail = when {
             email.isEmpty() -> "El correo es obligatorio"
             !email.contains("@") || !email.contains(".") -> "Ingrese un correo electrónico válido"
-            DirectorioUsuariosMem.buscarPorEmail(email) != null -> "Ya existe una cuenta registrada con este correo"
             else -> null
         }
 
@@ -218,16 +218,29 @@ class LoginViewModel : ViewModel() {
         _registroState.update { it.copy(isLoading = true) }
 
         viewModelScope.launch {
-            delay(400)
+            if (usuarioRepository.obtenerPorEmail(email) != null) {
+                _registroState.update {
+                    it.copy(
+                        isLoading = false,
+                        errorEmail = "Ya existe una cuenta registrada con este correo"
+                    )
+                }
+                return@launch
+            }
+
             // Resolución polimórfica del puesto según el rol elegido
             val perfil = PerfilAcceso.desdeRol(r.rolSeleccionado)
-            val nuevasCredenciales = LoginCredenciales(
-                nombre = nombre,
-                puesto = perfil.tituloPuesto,
-                rol = perfil.codigoRol,
-                passwordPropia = pass
+            usuarioRepository.registrar(
+                Usuario(
+                    email = email,
+                    nombre = nombre,
+                    puesto = perfil.tituloPuesto,
+                    rol = perfil.codigoRol,
+                    password = pass
+                )
             )
-            DirectorioUsuariosMem.registrarCuenta(email, nuevasCredenciales)
+
+            delay(400)
             _registroState.update {
                 it.copy(
                     isLoading = false,
@@ -245,3 +258,10 @@ class LoginViewModel : ViewModel() {
         _loginExitoso.value = null
     }
 }
+
+private fun Usuario.aCredenciales() = LoginCredenciales(
+    nombre = nombre,
+    puesto = puesto,
+    rol = rol,
+    passwordPropia = password
+)
