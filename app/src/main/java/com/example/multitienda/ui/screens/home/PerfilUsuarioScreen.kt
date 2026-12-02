@@ -17,6 +17,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Store
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -44,6 +45,7 @@ fun PerfilUsuarioScreen(
     usuario: String = "Usuario",
     rol: String = "Operador",
     tienda: String = "Bodega Pudahuel (Central)",
+    onEditarPerfil: () -> Unit = {},
     onCambiarTienda: () -> Unit,
     onCerrarSesion: () -> Unit,
     onVolver: () -> Unit
@@ -159,6 +161,17 @@ fun PerfilUsuarioScreen(
             }
 
             Spacer(modifier = Modifier.height(24.dp))
+
+            Button(
+                onClick = onEditarPerfil,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Default.Edit, contentDescription = "Editar perfil")
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Editar Mi Perfil")
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
 
             OutlinedButton(
                 onClick = onCambiarTienda,

@@ -24,6 +24,7 @@ import com.example.multitienda.ui.screens.gerencial.AlertasQuiebreScreen
 import com.example.multitienda.ui.screens.gerencial.DashboardGerencialScreen
 import com.example.multitienda.ui.screens.gerencial.DeclararReposicionScreen
 import com.example.multitienda.ui.screens.gerencial.ExportarReportesScreen
+import com.example.multitienda.ui.screens.home.EditarPerfilScreen
 import com.example.multitienda.ui.screens.home.MenuPrincipalScreen
 import com.example.multitienda.ui.screens.home.PerfilUsuarioScreen
 import com.example.multitienda.ui.screens.home.SeleccionTiendaScreen
@@ -252,6 +253,9 @@ fun AppNavigation() {
                 usuario = usuarioActual,
                 rol = rolActual,
                 tienda = tiendaActual,
+                onEditarPerfil = {
+                    navController.navigate(AppRoutes.EDITAR_PERFIL)
+                },
                 onCambiarTienda = {
                     if (esGerencial) {
                         navController.navigate(AppRoutes.ADMIN_TIENDAS)
@@ -262,6 +266,28 @@ fun AppNavigation() {
                 onCerrarSesion = {
                     navController.navigate(AppRoutes.LOGIN) {
                         popUpTo(0) { inclusive = true }
+                    }
+                },
+                onVolver = {
+                    navController.popBackStack()
+                }
+            )
+        }
+
+        // 7.1 Modificación de Perfil (Fase 2 - Angelo)
+        composable(AppRoutes.EDITAR_PERFIL) {
+            EditarPerfilScreen(
+                nombreActual = usuarioActual,
+                rolActual = rolActual,
+                onPerfilActualizado = { nuevoNombre, nuevoPuesto ->
+                    usuarioActual = nuevoNombre
+                    rolActual = nuevoPuesto
+                    val esGerencial = nuevoPuesto.contains("Gerencial", ignoreCase = true) ||
+                        nuevoPuesto.contains("Gerente", ignoreCase = true)
+                    tiendaActual = if (esGerencial) {
+                        "Red Comercial Multi-Tienda"
+                    } else {
+                        TiendaRepository.obtenerTiendaActivaValida(context, tiendaActual)
                     }
                 },
                 onVolver = {
