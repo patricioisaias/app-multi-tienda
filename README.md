@@ -1,10 +1,10 @@
-# MultiTienda — App Mobile de Inventario con Escaneo de Códigos
+# MultiTienda — App Mobile de Inventario Multi-Tienda con Microservicios
 
 > **Institución:** Duoc UC — Escuela de Informática y Telecomunicaciones | CITT  
 > **Asignatura:** `DSY1105` — Desarrollo de Aplicaciones Móviles (Evaluación Final Transversal)  
 > **Caso:** BexAI — Inventario Descentralizado Multi-Tienda y Bodegas  
-> **Arquitectura:** MVVM (*Model - View - ViewModel*) + *Repository Pattern* + *Single-Activity* + POO Polimórfico  
-> **Tecnologías:** Kotlin `2.2.10`, Jetpack Compose (Material 3), Room 3 (SQLite), CameraX, Google ML Kit Barcode Scanning, Android Vibrator / VibratorManager API.
+> **Arquitectura:** MVVM (*Model - View - ViewModel*) + *Repository Pattern (Offline-First)* + *Single-Activity* + POO Polimórfico + 3 Microservicios Spring Boot  
+> **Tecnologías:** Kotlin `2.2.10`, Jetpack Compose (Material 3), Room 3 (SQLite), Retrofit `2.11.0`, OkHttp, CameraX, Google ML Kit Barcode Scanning, Android Vibrator / VibratorManager API, Spring Boot (Java `17` + JPA + H2).
 
 ---
 
@@ -12,177 +12,107 @@
 
 | Integrante | Responsabilidad Principal en el Proyecto |
 | :--- | :--- |
-| **Patricio Céspedes** | Autenticación y Registro de Usuarios, Jerarquía POO Polimórfica de 4 Roles (`PerfilAcceso`), Navegación Principal, Componentes Reutilizables y Operaciones de Terreno |
-| **Daniel Aedo** | Persistencia Local (Room SQLite), Repositorios, Catálogo CRUD, Conteo Físico, Control de Diferencias e Historial |
-| **Angelo Ponce** | Recursos Nativos (Cámara CameraX + ML Kit y Respuesta Háptica), Dashboard Gerencial, Alertas de Quiebre, Personalización Visual y Exportación de Reportes |
+| **Patricio Céspedes** | Autenticación, Registro de Usuarios, Jerarquía POO Polimórfica de 4 Roles (`PerfilAcceso`), Microservicio `ms-usuarios` (`8081`), Cliente Retrofit Base (`RetrofitClient` + `UsuarioApiService`), Navegación Principal y Firma APK |
+| **Daniel Aedo** | Persistencia Local Room v3 (`productos`, `movimientos`, `usuarios`), Recuperación de Contraseña, Catálogo CRUD, Conteo Físico, Control de Diferencias, Microservicio `ms-productos` (`8082`) y Retrofit de Productos |
+| **Angelo Ponce** | Recursos Nativos (Cámara CameraX + ML Kit y Respuesta Háptica), Paleta Corporativa BexAI, Edición de Perfil, Dashboard Gerencial, Alertas de Quiebre, Microservicio `ms-movimientos` (`8083`) y Consumo de API Externa (`mindicador.cl`) |
 
 ---
 
 ## Credenciales y los 4 Perfiles de Acceso Diferenciados
 
-La aplicación cuenta con **4 roles de usuario con privilegios diferenciados** gestionados mediante herencia y polimorfismo en `PerfilAcceso.kt`, además de un flujo de **Registro de Nuevos Usuarios** (`RegistroUsuarioScreen.kt`). En `LoginScreen` puedes escribir las credenciales manualmente, registrar una cuenta nueva o tocar los **4 chips de selección rápida** para autocompletar en un clic:
+La aplicación cuenta con **4 roles de usuario con privilegios diferenciados** gestionados mediante herencia y polimorfismo en [`PerfilAcceso.kt`](app/src/main/java/com/example/multitienda/modelo/PerfilAcceso.kt), más flujo completo de **Inicio de Sesión**, **Registro de Usuarios**, **Recuperación de Contraseña** y **Edición de Perfil**:
 
 | Rol / Perfil | Correo Corporativo | Contraseña | Nivel y Privilegios Habilitados en la Aplicación |
 | :--- | :--- | :---: | :--- |
-| **1. Operador de Terreno** | `test1@bexai.cl` / `operador@bexai.cl` | `1234` *(o `123456`)* | • Seleccionar tienda o bodega activa<br>• **Escanear Producto** con cámara (CameraX + ML Kit)<br>• **Registrar Movimiento** directo (Entrada, Salida, Ajuste / Conteo)<br>• **Conteo Físico** y rectificación en pasillo |
-| **2. Encargado de Bodega** | `test2@bexai.cl` / `bodega@bexai.cl` | `1234` *(o `123456`)* | • Seleccionar tienda o bodega activa<br>• **Agregar, Editar y Eliminar Productos** del catálogo maestro<br>• **Consultar Stock Disponible** (Catálogo completo)<br>• **Control de Diferencias** (Sistema vs Físico)<br>• **Alertas de Reposición** y solicitud de abastecimiento |
-| **3. Auditor de Calidad** | `test4@bexai.cl` / `auditor@bexai.cl` | `1234` *(o `123456`)* | • Seleccionar sucursal auditada<br>• **Auditoría de Diferencias de Stock** (Fiscalización teórico vs físico)<br>• **Historial de Modificaciones** (Trazabilidad completa de transacciones)<br>• **Verificar Catálogo y Existencias** (Inspección y conteo verificador)<br>• **Exportar Informe de Auditoría** (Excel `.xlsx` / `.csv`) |
-| **4. Perfil Gerencial** | `test3@bexai.cl` / `gerente@bexai.cl` | `1234` *(o `admin123`)* | • **Tablero Analítico (Dashboard)** con KPIs en tiempo real<br>• **Auditoría de Existencias Globales**<br>• **Alertas de Quiebre de Stock**<br>• **Historial de Modificaciones** (Trazabilidad de toda la red)<br>• **Administración de Tiendas** habilitadas/suspendidas<br>• **Exportar Reportes** ejecutivos (Excel `.xlsx` / `.csv`) |
+| **1. Operador de Terreno** | `test1@bexai.cl` / `operador@bexai.cl` | `1234` | • Seleccionar tienda o bodega activa<br>• **Escanear Producto** con cámara (CameraX + ML Kit)<br>• **Registrar Movimiento** directo (Entrada, Salida, Ajuste / Conteo)<br>• **Conteo Físico** y rectificación en pasillo |
+| **2. Encargado de Bodega** | `test2@bexai.cl` / `bodega@bexai.cl` | `1234` | • Seleccionar tienda o bodega activa<br>• **Agregar, Editar y Eliminar Productos** del catálogo maestro<br>• **Consultar Stock Disponible** (Catálogo completo)<br>• **Control de Diferencias** (Sistema vs Físico)<br>• **Alertas de Reposición** y solicitud de abastecimiento |
+| **3. Auditor de Calidad** | `test4@bexai.cl` / `auditor@bexai.cl` | `1234` | • Seleccionar sucursal auditada<br>• **Auditoría de Diferencias de Stock** (Fiscalización teórico vs físico)<br>• **Historial de Modificaciones** (Trazabilidad completa de transacciones)<br>• **Verificar Catálogo y Existencias** (Inspección y conteo verificador)<br>• **Exportar Informe de Auditoría** (Excel `.xlsx` / `.csv`) |
+| **4. Perfil Gerencial** | `test3@bexai.cl` / `gerente@bexai.cl` | `1234` | • **Tablero Analítico (Dashboard)** con KPIs en tiempo real<br>• **Auditoría de Existencias Globales**<br>• **Alertas de Quiebre de Stock**<br>• **Historial de Modificaciones** (Trazabilidad de toda la red)<br>• **Administración de Tiendas** habilitadas/suspendidas<br>• **Exportar Reportes** ejecutivos (Excel `.xlsx` / `.csv`) |
+
+---
+
+## Microservicios Backend y Endpoints (`backend-microservicios/`)
+
+El proyecto incluye **3 microservicios Spring Boot autónomos** con base de datos relacional **H2 persistente en disco** y pruebas de integración con `MockMvc`:
+
+| Microservicio | Puerto | Responsable | Endpoints REST Expuestos | Consola H2 |
+| :--- | :---: | :--- | :--- | :--- |
+| **[`ms-usuarios`](backend-microservicios/ms-usuarios/README.md)** | `8081` | Patricio Céspedes | `GET/POST/PUT/DELETE /api/usuarios` (`/login`, `/registro`, `/recuperar`, `/email/{email}`, `/{id}`)<br>`GET/POST/PUT/DELETE /api/tiendas` | `http://localhost:8081/h2-console` |
+| **[`ms-productos`](backend-microservicios/ms-productos/README.md)** | `8082` | Daniel Aedo | `GET /api/productos`, `GET /api/productos/{id}`, `GET /api/productos/codigo/{ean}`<br>`POST /api/productos`, `PUT /api/productos/{id}`, `PATCH /api/productos/{id}/stock`, `DELETE /api/productos/{id}` | `http://localhost:8082/h2-console` |
+| **[`ms-movimientos`](backend-microservicios/ms-movimientos/README.md)** | `8083` | Angelo Ponce | `GET /api/movimientos`, `GET /api/movimientos/codigo/{ean}`, `POST /api/movimientos`, `DELETE /api/movimientos/{id}`<br>`GET /api/alertas/quiebres`, `GET /api/alertas/resumen` | `http://localhost:8083/h2-console` |
+
+> **Arranque en 1 clic:** Haz doble clic en [`backend-microservicios/iniciar-microservicios.bat`](backend-microservicios/iniciar-microservicios.bat) (o ejecuta `.\backend-microservicios\iniciar-microservicios.ps1`). El script levanta los 3 microservicios en ventanas separadas y, si tienes un celular físico conectado por cable USB, ejecuta automáticamente `adb reverse` para los puertos `8081`, `8082` y `8083`.
 
 ---
 
 ## Funcionalidades e Indicadores de Logro Implementados
 
-1. **Programación Orientada a Objetos: Herencia, Polimorfismo y Excepciones (IE 1.3.1):**
+1. **Programación Orientada a Objetos: Herencia, Polimorfismo y Excepciones (`IE 1.3.1`):**
    - Clase base abstracta `PerfilAcceso` con 4 subclases polimórficas (`PerfilOperador`, `PerfilBodega`, `PerfilAuditor`, `PerfilGerencial`) que sobrescriben métodos (`override fun`) para resolver dinámicamente permisos y menús, con manejo seguro de excepciones (`try-catch`).
-2. **Interfaz Estructurada, 4 Roles y Registro de Usuarios (IE 2.1.1 / IE 3.1.1):**
-   - Arquitectura *Single-Activity* (`MainActivity`) con `NavHost` centralizado que adapta dinámicamente `MenuPrincipalScreen`, `CatalogoProductosScreen`, `DetalleProductoScreen` y `PerfilUsuarioScreen` según el rol autenticado.
-   - Flujo de **Registro de Usuarios** (`RegistroUsuarioScreen`) con asignación de rol y validaciones en tiempo real.
-3. **Formularios Validados con Lógica Desacoplada (IE 2.1.2 / IE 2.2.1):**
-   - Componentes reutilizables (`CustomTextField` y `BotonAccion`) con retroalimentación visual inmediata (bordes de error, íconos de advertencia y mensajes por campo).
-   - Validaciones centralizadas en los `ViewModels` mediante flujos reactivos `StateFlow`.
-4. **Animaciones Funcionales (IE 2.2.2):**
-   - Indicadores de carga animados con `AnimatedVisibility` (`fadeIn` / `fadeOut`) y `CircularProgressIndicator` en botones de acción y pantalla `SplashScreen`.
-5. **Persistencia Local con Room y Patrón Repository (IE 2.3.1):**
-   - Base de datos SQLite local (`AppDatabase`, nombre `"base_productos"`) con tablas `productos` y `movimientos`, consultas reactivas mediante `Flow`, semilla automática (`sembrarSiVacio()`) y persistencia de sucursales habilitadas en `TiendaRepository`.
-6. **Acceso a Dos Recursos Nativos del Dispositivo (IE 2.4.1):**
-   - **Recurso Nativo 1 — Cámara y Flash (`android.permission.CAMERA`):** Escaneo en tiempo real con **CameraX** y **Google ML Kit** en `ScannerScreen`, con solicitud segura de permisos en tiempo de ejecución y alternativa de entrada manual.
-   - **Recurso Nativo 2 — Motor Háptico / Vibración (`android.permission.VIBRATE`):** Confirmación táctil mediante `HapticFeedbackHelper` compatible con `VibratorManager` (Android 12+) y `Vibrator`.
+2. **Interfaz Completa, 4 Roles, Flujo de Cuenta y Tema Propio (`IE 3.1.1`):**
+   - Arquitectura *Single-Activity* (`MainActivity`) con **26 pantallas** funcionales: Login, Registro de Usuarios, Recuperación de Contraseña, Edición de Perfil, Menú Adaptativo por Rol, Escáner, Catálogo CRUD, Conteo, Diferencias, Historial, Dashboard, Alertas, Tiendas y Reportes.
+   - Paleta corporativa propia **BexAI** en `Color.kt` y `Theme.kt` (`dynamicColor = false`).
+3. **Persistencia Local con Room v3 y Patrón Repository (`IE 2.3.1`):**
+   - Base de datos SQLite local (`AppDatabase`, nombre `"base_productos"`, versión `3`) con 3 tablas (`productos`, `movimientos`, `usuarios`), consultas reactivas mediante `Flow`, semilla automática (`sembrarSiVacio()`) y persistencia de sucursales en `TiendaRepository`.
+4. **Acceso a Dos Recursos Nativos del Dispositivo (`IE 2.4.1`):**
+   - **Recurso Nativo 1 — Cámara y Flash (`CAMERA`):** Escaneo en tiempo real con **CameraX** y **Google ML Kit** en `ScannerScreen`, con solicitud segura de permisos y respaldo de entrada manual.
+   - **Recurso Nativo 2 — Motor Háptico / Vibración (`VIBRATE`):** Confirmación táctil mediante `HapticFeedbackHelper` compatible con `VibratorManager` (Android 12+) y `Vibrator`.
+5. **Integración Backend con Retrofit *Offline-First* (`IE 3.1.2`):**
+   - [`RetrofitClient.kt`](app/src/main/java/com/example/multitienda/data/remote/RetrofitClient.kt) detecta automáticamente **Emulador** (`10.0.2.2`) vs **Celular Físico USB** (`127.0.0.1` + `adb reverse`) y expone los clientes para los 3 microservicios + `mindicador.cl`.
+   - [`UsuarioApiService.kt`](app/src/main/java/com/example/multitienda/data/remote/UsuarioApiService.kt) sincroniza autenticación, registro, recuperación, perfil y tiendas con `ms-usuarios` manteniendo respaldo local en Room/SharedPreferences.
 
 ---
 
 ## Documentación Técnica y Planificación (`docs/`)
 
-Toda la documentación de estudio, defensa técnica y planificación de la Evaluación Final Transversal se encuentra organizada en la carpeta [`docs/`](docs/):
 * [`docs/PLAN_ENTREGA_FINAL_EFT.md`](docs/PLAN_ENTREGA_FINAL_EFT.md) — Checklist de la rúbrica EFT y plan de trabajo conjunto Fase a Fase para los 3 integrantes.
 * [`docs/GUIA_ESTUDIO_EQUIPO.md`](docs/GUIA_ESTUDIO_EQUIPO.md) — Guía maestra de estudio (MVVM, Room, Compose, recursos nativos y recetario de modificaciones en vivo).
 * [`docs/PREGUNTAS_RONDA_TECNICA.md`](docs/PREGUNTAS_RONDA_TECNICA.md) — Mapa rápido *"¿Dónde está cada cosa en el código?"* con archivo y línea exacta para la defensa oral.
+* [`backend-microservicios/README.md`](backend-microservicios/README.md) — Guía de ejecución y pruebas de los 3 microservicios Spring Boot.
 
 ---
 
-## Estructura del Proyecto (MVVM + Organización por Dominio)
+## Estructura del Proyecto (App Android + Microservicios)
 
 ```text
-com.example.multitienda/
-├── MainActivity.kt                        # Actividad única contenedora
-├── data/
-│   ├── local/                             # Capa de Persistencia Room (SQLite)
-│   │   ├── AppDatabase.kt                 # Configuración Singleton @Database (versión 2)
-│   │   ├── ProductoDAO.kt                 # @Dao consultas SQL de productos
-│   │   └── MovimientoDAO.kt               # @Dao consultas SQL de movimientos
-│   └── repository/                        # Repositorios (Single Source of Truth)
-│       ├── ProductoRepository.kt          # Gestión de productos y semilla inicial
-│       ├── MovimientoRepository.kt        # Gestión de historial de transacciones
-│       └── TiendaRepository.kt            # Persistencia de tiendas habilitadas/suspendidas
-├── modelo/                                # Entidades, POO Polimórfico y Modelos de Estado
-│   ├── PerfilAcceso.kt                    # Clase abstracta y 4 subclases polimórficas de rol (IE 1.3.1)
-│   ├── Producto.kt                        # @Entity tabla "productos"
-│   ├── Movimiento.kt                      # @Entity tabla "movimientos"
-│   └── ProductoFormModel.kt               # Estado y errores de formulario de producto
-├── viewmodel/                             # Capa ViewModel (Lógica de Negocio y StateFlow)
-│   ├── LoginViewModel.kt                  # Autenticación, registro de usuarios y selección de 4 roles
-│   ├── ProductoViewModel.kt               # CRUD de productos, búsqueda y conteo físico
-│   ├── AjusteViewModel.kt                 # Cálculo y validación de entradas/salidas/conteos
-│   ├── DashboardViewModel.kt              # Cálculo reactivo de KPIs gerenciales
-│   ├── HistorialViewModel.kt              # Filtrado reactivo de movimientos
-│   └── ReposicionViewModel.kt             # Solicitudes de reposición por quiebre
-├── util/                                  # Utilidades de Hardware Nativo
-│   └── HapticFeedbackHelper.kt            # Controlador de vibración física multi-API
-└── ui/                                    # Capa View (Jetpack Compose)
-    ├── components/                        # Componentes Visuales Reutilizables
-    │   ├── BotonAccion.kt
-    │   ├── CustomTextField.kt
-    │   ├── ProductoCard.kt
-    │   └── ProductoFormulario.kt
-    ├── navigation/                        # Enrutamiento y Grafos de Navegación
-    │   ├── AppRoutes.kt
-    │   ├── AppNavigation.kt
-    │   └── InventarioNavigation.kt
-    ├── theme/                             # Sistema de Diseño Material 3
-    │   ├── Color.kt
-    │   ├── Theme.kt
-    │   └── Type.kt
-    └── screens/                           # Pantallas Organizadas por Dominio
-        ├── auth/                          # Inicio, Autenticación y Registro
-        │   ├── SplashScreen.kt
-        │   ├── LoginScreen.kt
-        │   └── RegistroUsuarioScreen.kt
-        ├── home/                          # Menú Principal, Perfil y Sucursal (4 roles)
-        │   ├── MenuPrincipalScreen.kt
-        │   ├── PerfilUsuarioScreen.kt
-        │   └── SeleccionTiendaScreen.kt
-        ├── operador/                      # Operaciones de Ajuste en Terreno
-        │   ├── FormularioAjusteScreen.kt
-        │   └── ResumenMovimientoScreen.kt
-        ├── scanner/                       # Lector de Códigos con Cámara y Respaldo
-        │   ├── ScannerScreen.kt
-        │   ├── ResultadoScannerScreen.kt
-        │   └── EntradaManualCodigoScreen.kt
-        ├── inventario/                    # Catálogo, Conteo, Diferencias y Auditoría
-        │   ├── CatalogoProductosScreen.kt
-        │   ├── DetalleProductoScreen.kt
-        │   ├── CrearProductoScreen.kt
-        │   ├── EditarProductoScreen.kt
-        │   ├── ConfirmarEliminarScreen.kt
-        │   ├── ConteoFisicoScreen.kt
-        │   ├── DiferenciasStockScreen.kt
-        │   └── HistorialMovimientosScreen.kt
-        └── gerencial/                     # Supervisión, Alertas, Tiendas y Reportes
-            ├── DashboardGerencialScreen.kt
-            ├── AlertasQuiebreScreen.kt
-            ├── DeclararReposicionScreen.kt
-            ├── AdminTiendasScreen.kt
-            └── ExportarReportesScreen.kt
+MultiTienda/
+├── backend-microservicios/                # Backend propio en Spring Boot + H2
+│   ├── iniciar-microservicios.bat         # Lanzador 1-clic (Windows) + adb reverse USB
+│   ├── iniciar-microservicios.ps1         # Script PowerShell lanzador de los 3 puertos
+│   ├── ms-usuarios/                       # MS-1 (Puerto 8081 - Patricio)
+│   ├── ms-productos/                      # MS-2 (Puerto 8082 - Daniel)
+│   └── ms-movimientos/                    # MS-3 (Puerto 8083 - Angelo)
+├── docs/                                  # Guías de estudio, defensa y plan EFT
+└── app/src/main/java/com/example/multitienda/
+    ├── MainActivity.kt                    # Actividad única contenedora
+    ├── data/
+    │   ├── local/                         # Room v3: AppDatabase, ProductoDAO, MovimientoDAO, UsuarioDAO
+    │   ├── remote/                        # RetrofitClient (auto Emulador/USB), UsuarioApiService
+    │   └── repository/                    # ProductoRepository, MovimientoRepository, UsuarioRepository, TiendaRepository
+    ├── modelo/                            # PerfilAcceso (POO), Producto, Movimiento, Usuario, ProductoFormModel
+    ├── viewmodel/                         # Login, RecuperarPassword, EditarPerfil, Producto, Ajuste, Dashboard, Historial, Reposicion
+    ├── util/                              # HapticFeedbackHelper
+    └── ui/
+        ├── components/                    # BotonAccion, CustomTextField, ProductoCard, ProductoFormulario
+        ├── navigation/                    # AppRoutes, AppNavigation, InventarioNavigation
+        ├── theme/                         # Color (Paleta BexAI), Theme (dynamicColor=false), Type
+        └── screens/                       # auth/, home/, operador/, scanner/, inventario/, gerencial/
 ```
 
 ---
 
 ## Pasos para Levantar el Proyecto (Android Studio Rabbit 2 y Rabbit 1 en Duoc UC)
 
-### Opción A: En Android Studio Rabbit 2 (Configuración por Defecto)
-1. Clonar el repositorio:
-   ```bash
-   git clone https://github.com/patricioisaias/app-multi-tienda.git
-   ```
-2. Abrir la carpeta del proyecto en **Android Studio Rabbit 2**.
-3. Ejecutar **Sync Project with Gradle Files** (`Ctrl + Shift + O`) y presionar **Run 'app'** (`Shift + F10`).
+### 1. Levantar los Microservicios Backend
+1. Conecta tu celular Android por cable USB *(con Depuración USB activada)* o inicia tu emulador en Android Studio.
+2. Haz doble clic en **`backend-microservicios/iniciar-microservicios.bat`** para levantar los puertos `8081`, `8082` y `8083` (configura `adb reverse` automáticamente si hay un celular conectado).
 
----
+### 2. Ejecutar la App Android
+* **En Android Studio Rabbit 2 (Por defecto):** Clona el repo, abre el proyecto, ejecuta **Sync Project with Gradle Files** (`Ctrl + Shift + O`) y presiona **Run 'app'** (`Shift + F10`).
+* **En PCs de Laboratorio Duoc UC (Android Studio Rabbit 1):**
+  1. En `gradle/libs.versions.toml` (línea 2), cambia `agp = "9.5.0"` por la versión que indique el mensaje de Rabbit 1 (ej. `"9.4.0"` o `"9.1.0"`).
+  2. Si cambias `gradle-9.6.0-bin.zip` en `gradle/wrapper/gradle-wrapper.properties`, borra la línea 4 (`distributionSha256Sum=...`).
+  3. Si `optimization { ... }` en `app/build.gradle.kts` se marca en rojo, reemplázalo por `isMinifyEnabled = false`, y verifica tener **Android API 37** en **Tools ➔ SDK Manager**.
 
-### Opción B: En PCs de Laboratorio Duoc UC (Android Studio Rabbit 1)
-El proyecto viene configurado con **`agp = "9.5.0"`** (versión de Rabbit 2). Al abrirlo en un PC del Duoc con **Rabbit 1**, Android Studio mostrará un mensaje indicando la versión máxima de AGP que soporta ese equipo:
-> `The project is using an incompatible version (AGP 9.5.0) of the Android Gradle plugin. Latest supported version is AGP X.X.X`
-
-Sigue estos **3 pasos rápidos** para levantarlo en **Rabbit 1**:
-
-1. **Ajustar la versión de `agp` en `gradle/libs.versions.toml`:**
-   Abre `gradle/libs.versions.toml` y en la **línea 2** reemplaza `"9.5.0"` por la versión exacta que pida el mensaje de Rabbit 1 (por ejemplo `"9.4.0"` o `"9.1.0"`):
-   ```toml
-   [versions]
-   agp = "9.4.0" # <-- Poner la versión "Latest supported version" que indique Rabbit 1
-   ```
-2. **Revisar `gradle/wrapper/gradle-wrapper.properties` (solo si pide bajar Gradle):**
-   Si Rabbit 1 solicita cambiar `gradle-9.6.0-bin.zip` por una versión anterior en `distributionUrl`, **borra la línea 4 (`distributionSha256Sum=...`)** para evitar errores de verificación de hash SHA-256:
-   ```properties
-   # Borrar o comentar distributionSha256Sum si cambias la versión de gradle-9.6.0-bin.zip
-   distributionUrl=https\://services.gradle.org/distributions/gradle-9.6.0-bin.zip
-   ```
-3. **Verificar `app/build.gradle.kts` y SDK 37:**
-   - Si la versión de AGP de Rabbit 1 marca en rojo el bloque `optimization { ... }` dentro de `buildTypes.release` (líneas 25–28 de `app/build.gradle.kts`), cámbialo por:
-     ```kotlin
-     buildTypes {
-         release {
-             isMinifyEnabled = false
-         }
-     }
-     ```
-   - Si el PC del laboratorio no tiene descargado **Android SDK Platform 37**, ve a **Tools ➔ SDK Manager**, marca la casilla **Android API 37** y presiona **Apply** (se instala en la carpeta del usuario sin pedir permisos de administrador).
-   - Presiona **Sync Project with Gradle Files** (ícono del elefante) y ejecuta la app.
-
----
-
-### Solución Rápida si el Emulador de Android Studio se Queda Pegado
-Si en tu PC el emulador virtual (AVD) se queda congelado o no inicia la aplicación (`Waiting for target device to come online`):
-1. Abre el panel **Device Manager** en el borde derecho de Android Studio.
-2. Haz clic en los **tres puntos (`⋮`)** al lado de tu emulador y selecciona **Stop** (o cierra la ventana del emulador).
-3. Vuelve a hacer clic en los **tres puntos (`⋮`)** y selecciona **Cold Boot Now** (reinicia Android desde cero ignorando el snapshot congelado). Si aún sigue pegado, selecciona **Wipe Data** y luego dale a **Play (▶)**.
+### Solución Rápida si el Emulador se Queda Pegado
+En **Device Manager** haz clic en los tres puntos (`⋮`) al lado del emulador ➔ **Stop** ➔ **Cold Boot Now** (o **Wipe Data**) y vuelve a darle **Play (▶)**.

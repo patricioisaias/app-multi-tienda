@@ -14,3 +14,11 @@
 .cxx
 local.properties
 .vscode/
+
+# Backend microservicios (artefactos compilados y bases H2 locales)
+backend-microservicios/**/build/
+backend-microservicios/**/target/
+backend-microservicios/**/.gradle/
+backend-microservicios/**/data/
+*.mv.db
+*.trace.db

@@ -9,10 +9,11 @@
 ### 1. ¿Dónde está la Base de Datos y cómo se llama?
 * **Archivo donde se configura:** [`data/local/AppDatabase.kt`](file:///c:/Users/patri/AndroidStudioProjects/MultiTienda/app/src/main/java/com/example/multitienda/data/local/AppDatabase.kt#L12-L35)
 * **Nombre exacto de la Base de Datos:** **`"base_productos"`** (está en la **línea 26** de [`AppDatabase.kt`](file:///c:/Users/patri/AndroidStudioProjects/MultiTienda/app/src/main/java/com/example/multitienda/data/local/AppDatabase.kt#L26) dentro de `Room.databaseBuilder`).
-* **Versión actual de la BD:** `version = 2` (línea 12 de [`AppDatabase.kt`](file:///c:/Users/patri/AndroidStudioProjects/MultiTienda/app/src/main/java/com/example/multitienda/data/local/AppDatabase.kt#L12)).
-* **Nombre de las 2 tablas SQLite:**
-  1. Tabla **`"productos"`** ➔ definida en [`modelo/Producto.kt`](file:///c:/Users/patri/AndroidStudioProjects/MultiTienda/app/src/main/java/com/example/multitienda/modelo/Producto.kt#L6) (`@Entity(tableName = "productos")`).
-  2. Tabla **`"movimientos"`** ➔ definida en [`modelo/Movimiento.kt`](file:///c:/Users/patri/AndroidStudioProjects/MultiTienda/app/src/main/java/com/example/multitienda/modelo/Movimiento.kt#L6) (`@Entity(tableName = "movimientos")`).
+* **Versión actual de la BD:** `version = 3` (en [`AppDatabase.kt`](file:///c:/Users/patri/AndroidStudioProjects/MultiTienda/app/src/main/java/com/example/multitienda/data/local/AppDatabase.kt), con migración `2 -> 3` que conserva productos y movimientos).
+* **Nombre de las 3 tablas SQLite:**
+  1. Tabla **`"productos"`** ➔ definida en [`modelo/Producto.kt`](file:///c:/Users/patri/AndroidStudioProjects/MultiTienda/app/src/main/java/com/example/multitienda/modelo/Producto.kt) (`@Entity(tableName = "productos")`).
+  2. Tabla **`"movimientos"`** ➔ definida en [`modelo/Movimiento.kt`](file:///c:/Users/patri/AndroidStudioProjects/MultiTienda/app/src/main/java/com/example/multitienda/modelo/Movimiento.kt) (`@Entity(tableName = "movimientos")`).
+  3. Tabla **`"usuarios"`** ➔ definida en [`modelo/Usuario.kt`](file:///c:/Users/patri/AndroidStudioProjects/MultiTienda/app/src/main/java/com/example/multitienda/modelo/Usuario.kt) (`@Entity(tableName = "usuarios")`, llave primaria `email`).
 * **¿Dónde se guarda físicamente dentro del celular/emulador?:**  
   En la ruta interna privada de Android: `/data/data/com.example.multitienda/databases/base_productos`.
 * **¿Cómo mostrársela en vivo al profesor en Android Studio?:**  
@@ -189,3 +190,13 @@ El proyecto utiliza **2 recursos nativos de hardware**, cuyos permisos se declar
     * **Respuesta:** En [`ui/screens/scanner/ResultadoScannerScreen.kt`](file:///c:/Users/patri/AndroidStudioProjects/MultiTienda/app/src/main/java/com/example/multitienda/ui/screens/scanner/ResultadoScannerScreen.kt#L58-L70), se busca el código con `productoRepository.obtenerPorCodigo(codigo)`. Si existe, muestra su ficha completa, su stock actual y permite ir directo a **Ajustar Stock** o **Conteo Físico**. Si devuelve `null` (no existe), vibra en modo alerta y muestra la tarjeta *"Producto no registrado en el catálogo"*.
 25. **¿Dónde está la pantalla que compara el Stock del Sistema contra el Stock Mínimo esperado para el Encargado de Bodega?**
     * **Respuesta:** En [`ui/screens/inventario/DiferenciasStockScreen.kt`](file:///c:/Users/patri/AndroidStudioProjects/MultiTienda/app/src/main/java/com/example/multitienda/ui/screens/inventario/DiferenciasStockScreen.kt), que lista todos los productos resaltando aquellos con descalce (`producto.stock <= producto.stockMinimo`) y tiene un botón directo para abrir [`ConteoFisicoScreen.kt`](file:///c:/Users/patri/AndroidStudioProjects/MultiTienda/app/src/main/java/com/example/multitienda/ui/screens/inventario/ConteoFisicoScreen.kt) y rectificar la cantidad.
+
+---
+
+### Bloque F: POO Polimorfismo, Microservicios y Retrofit (Nuevos en EFT)
+26. **¿Dónde aplicaron herencia y polimorfismo explícito (Indicador `IE 1.3.1`)?**
+    * **Respuesta:** En [`modelo/PerfilAcceso.kt`](file:///c:/Users/patri/AndroidStudioProjects/MultiTienda/app/src/main/java/com/example/multitienda/modelo/PerfilAcceso.kt): clase base abstracta `PerfilAcceso` con 4 subclases (`PerfilOperador`, `PerfilBodega`, `PerfilAuditor`, `PerfilGerencial`) que sobrescriben con `override fun` los permisos y menús, y un método fábrica `PerfilAcceso.desdeRol()` con manejo de excepciones (`try-catch`).
+27. **¿Dónde están los 3 microservicios propios y qué puertos utilizan (`IE 3.1.2`)?**
+    * **Respuesta:** En `backend-microservicios/`: **`ms-usuarios`** (puerto `8081` — Patricio), **`ms-productos`** (puerto `8082` — Daniel) y **`ms-movimientos`** (puerto `8083` — Angelo). Cada uno usa Spring Boot + JPA + H2 persistente en disco y se levantan en 1 clic con [`iniciar-microservicios.bat`](file:///c:/Users/patri/AndroidStudioProjects/MultiTienda/backend-microservicios/iniciar-microservicios.bat).
+28. **¿Cómo se conecta la app Android con los microservicios tanto en Emulador como en Celular Físico?**
+    * **Respuesta:** Mediante [`data/remote/RetrofitClient.kt`](file:///c:/Users/patri/AndroidStudioProjects/MultiTienda/app/src/main/java/com/example/multitienda/data/remote/RetrofitClient.kt), que detecta automáticamente si corre en Emulador (`10.0.2.2`) o en Celular Físico por cable USB (`127.0.0.1` + `adb reverse`), con `INTERNET` y `usesCleartextTraffic="true"` en [`AndroidManifest.xml`](file:///c:/Users/patri/AndroidStudioProjects/MultiTienda/app/src/main/AndroidManifest.xml) y patrón *Offline-First* en los repositorios.

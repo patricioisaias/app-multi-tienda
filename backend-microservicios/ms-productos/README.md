@@ -18,7 +18,7 @@ Microservicio propio del proyecto **MultiTienda BexAI** (EFT `DSY1105`), desarro
 
 ## Cómo ejecutar
 
-Desde la carpeta `backend-microservicios/productos`:
+Desde la carpeta `backend-microservicios/ms-productos`:
 
 ```powershell
 # Windows
@@ -95,7 +95,7 @@ En el emulador de Android Studio, `localhost` es el propio teléfono. Para llega
 http://10.0.2.2:8082/
 ```
 
-En un teléfono físico, usar la IP local del PC (por ejemplo `http://192.168.1.50:8082/`) y estar en la misma red.
+En un teléfono físico conectado por cable USB, ejecuta `backend-microservicios/iniciar-microservicios.bat` (configura `adb reverse` automático para `http://127.0.0.1:8082/`). Alternativamente, por Wi-Fi usa la IP local del PC (por ejemplo `http://192.168.1.50:8082/`).
 
 > La app funciona **offline-first**: si este microservicio no está levantado, Retrofit falla de forma controlada y la app sigue operando contra Room.
 

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Rule
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Assessment
 import androidx.compose.material.icons.filled.Category
@@ -23,7 +24,6 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.QrCodeScanner
-import androidx.compose.material.icons.filled.Rule
 import androidx.compose.material.icons.filled.Store
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Card
@@ -219,7 +219,7 @@ fun MenuPrincipalScreen(
                 OpcionMenuCard(
                     titulo = "Control de Diferencias",
                     descripcion = "Compara el inventario físico con el sistema para detectar descuadres",
-                    icono = Icons.Default.Rule,
+                    icono = Icons.AutoMirrored.Filled.Rule,
                     onClick = onNavigateToDiferencias
                 )
 
@@ -237,7 +237,7 @@ fun MenuPrincipalScreen(
                 OpcionMenuCard(
                     titulo = "Auditoría de Diferencias de Stock",
                     descripcion = "Fiscaliza descalces entre el stock teórico y el conteo en sala",
-                    icono = Icons.Default.Rule,
+                    icono = Icons.AutoMirrored.Filled.Rule,
                     colorContenedor = MaterialTheme.colorScheme.secondaryContainer,
                     colorTexto = MaterialTheme.colorScheme.onSecondaryContainer,
                     onClick = onNavigateToDiferencias
