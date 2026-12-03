@@ -10,6 +10,9 @@
     <!-- RECURSO NATIVO 2: VIBRACIÓN Y RESPUESTA HÁPTICA -->
     <uses-permission android:name="android.permission.VIBRATE" />
 
+    <!-- RED Y CONSUMO DE MICROSERVICIOS + API EXTERNA (FASE 4 - RETROFIT) -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <application
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
@@ -18,7 +21,8 @@
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
-        android:theme="@style/Theme.MultiTienda">
+        android:theme="@style/Theme.MultiTienda"
+        android:usesCleartextTraffic="true">
         <activity
             android:name=".MainActivity"
             android:exported="true"

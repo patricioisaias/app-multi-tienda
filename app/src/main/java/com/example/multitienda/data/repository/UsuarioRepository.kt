@@ -1,35 +1,164 @@
 package com.example.multitienda.data.repository
 
 import com.example.multitienda.data.local.UsuarioDAO
+import com.example.multitienda.data.remote.ActualizarPerfilRequestDto
+import com.example.multitienda.data.remote.LoginRequestDto
+import com.example.multitienda.data.remote.RecuperarPasswordRequestDto
+import com.example.multitienda.data.remote.RegistroUsuarioRequestDto
+import com.example.multitienda.data.remote.RetrofitClient
+import com.example.multitienda.data.remote.UsuarioApiService
 import com.example.multitienda.modelo.Usuario
 import kotlinx.coroutines.flow.Flow
 
+sealed class ResultadoAutenticacion {
+    data class Exito(val usuario: Usuario) : ResultadoAutenticacion()
+    data object UsuarioNoRegistrado : ResultadoAutenticacion()
+    data object PasswordIncorrecta : ResultadoAutenticacion()
+}
+
 /**
- * Repositorio de usuarios (IE 2.3.1).
+ * Repositorio de usuarios con estrategia Offline-First (IE 2.3.1 + IE 3.1.2).
  *
- * Es la única fuente de verdad entre la tabla Room "usuarios" y los
- * ViewModels de autenticación, registro y recuperación de contraseña.
+ * Sincroniza las operaciones CRUD con el Microservicio 1 (`ms-usuarios`, puerto 8081)
+ * mediante Retrofit y mantiene la tabla Room "usuarios" como caché local reactiva
+ * para garantizar continuidad incluso sin conexión al backend.
  */
-class UsuarioRepository(private val dao: UsuarioDAO) {
+class UsuarioRepository(
+    private val dao: UsuarioDAO,
+    private val api: UsuarioApiService = RetrofitClient.usuarioApi
+) {
 
     val usuarios: Flow<List<Usuario>> = dao.listarUsuarios()
 
-    suspend fun obtenerPorEmail(email: String): Usuario? =
-        dao.obtenerPorEmail(email.trim().lowercase())
+    suspend fun obtenerPorEmail(email: String): Usuario? {
+        val emailLimpio = email.trim().lowercase()
+        val local = dao.obtenerPorEmail(emailLimpio)
+        if (local != null) return local
 
-    suspend fun registrar(usuario: Usuario) = dao.insertar(usuario)
+        // Si no existe localmente, intentar consultar en ms-usuarios
+        return try {
+            val respuesta = api.obtenerUsuarioPorEmail(emailLimpio)
+            val remoto = respuesta.body()
+            if (respuesta.isSuccessful && remoto != null) {
+                Usuario(
+                    email = remoto.email.trim().lowercase(),
+                    nombre = remoto.nombre,
+                    puesto = remoto.puesto,
+                    rol = remoto.rol,
+                    password = ""
+                )
+            } else {
+                null
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
 
     /**
-     * Actualiza la contraseña de un usuario ya registrado.
-     * Devuelve false si el correo no existe en la tabla.
+     * Autentica contra MS-1 (`POST /api/usuarios/login`).
+     * Si el microservicio responde 200 OK, sincroniza el usuario en Room.
+     * Si el microservicio no está disponible (error de red), valida contra Room (Offline-First).
      */
-    suspend fun actualizarPassword(email: String, nuevaPassword: String): Boolean =
-        dao.actualizarPassword(email.trim().lowercase(), nuevaPassword) > 0
+    suspend fun autenticar(email: String, password: String): ResultadoAutenticacion {
+        val emailLimpio = email.trim().lowercase()
+        val passwordLimpia = password.trim()
+
+        try {
+            val respuesta = api.login(LoginRequestDto(email = emailLimpio, password = passwordLimpia))
+            if (respuesta.isSuccessful) {
+                val remoto = respuesta.body()
+                if (remoto != null) {
+                    val usuarioSincronizado = Usuario(
+                        email = remoto.email.trim().lowercase(),
+                        nombre = remoto.nombre,
+                        puesto = remoto.puesto,
+                        rol = remoto.rol,
+                        password = passwordLimpia
+                    )
+                    dao.guardarOActualizar(usuarioSincronizado)
+                    return ResultadoAutenticacion.Exito(usuarioSincronizado)
+                }
+            } else if (respuesta.code() == 401) {
+                val local = dao.obtenerPorEmail(emailLimpio)
+                return if (local == null) {
+                    ResultadoAutenticacion.UsuarioNoRegistrado
+                } else {
+                    ResultadoAutenticacion.PasswordIncorrecta
+                }
+            }
+        } catch (_: Exception) {
+            // Respaldo Offline-First: continuar con validación en Room si ms-usuarios está apagado
+        }
+
+        val cuentaLocal = dao.obtenerPorEmail(emailLimpio)
+            ?: return ResultadoAutenticacion.UsuarioNoRegistrado
+
+        return if (cuentaLocal.password == passwordLimpia) {
+            ResultadoAutenticacion.Exito(cuentaLocal)
+        } else {
+            ResultadoAutenticacion.PasswordIncorrecta
+        }
+    }
 
     /**
-     * Persiste los cambios de perfil (nombre, puesto, rol y clave opcional)
-     * del usuario activo en la tabla Room. Devuelve false si no encontró
-     * ninguna cuenta que coincida con el nombre y rol originales.
+     * Registra un usuario en Room y lo sincroniza con MS-1 (`POST /api/usuarios/registro`).
+     */
+    suspend fun registrar(usuario: Usuario) {
+        val limpio = usuario.copy(email = usuario.email.trim().lowercase())
+        dao.guardarOActualizar(limpio)
+        try {
+            api.registrarUsuario(
+                RegistroUsuarioRequestDto(
+                    nombre = limpio.nombre,
+                    email = limpio.email,
+                    password = limpio.password,
+                    rol = limpio.rol,
+                    puesto = limpio.puesto
+                )
+            )
+        } catch (_: Exception) {
+            // Modo Offline-First: queda persistido localmente en Room
+        }
+    }
+
+    /**
+     * Actualiza la contraseña en Room y sincroniza con MS-1 (`PUT /api/usuarios/recuperar`).
+     */
+    suspend fun actualizarPassword(email: String, nuevaPassword: String): Boolean {
+        val emailLimpio = email.trim().lowercase()
+        var actualizadoRemoto = false
+        try {
+            val respuesta = api.recuperarPassword(
+                RecuperarPasswordRequestDto(
+                    email = emailLimpio,
+                    nuevaPassword = nuevaPassword
+                )
+            )
+            if (respuesta.isSuccessful) {
+                actualizadoRemoto = true
+                respuesta.body()?.let { remoto ->
+                    dao.guardarOActualizar(
+                        Usuario(
+                            email = remoto.email.trim().lowercase(),
+                            nombre = remoto.nombre,
+                            puesto = remoto.puesto,
+                            rol = remoto.rol,
+                            password = nuevaPassword
+                        )
+                    )
+                }
+            }
+        } catch (_: Exception) {
+            // Continuar con Room en modo Offline-First
+        }
+
+        val actualizadoLocal = dao.actualizarPassword(emailLimpio, nuevaPassword) > 0
+        return actualizadoLocal || actualizadoRemoto
+    }
+
+    /**
+     * Persiste los cambios de perfil en Room y sincroniza con MS-1 (`PUT /api/usuarios/{id}`).
      */
     suspend fun actualizarPerfil(
         nombreOriginal: String,
@@ -38,18 +167,42 @@ class UsuarioRepository(private val dao: UsuarioDAO) {
         nuevoPuesto: String,
         nuevoRol: String,
         nuevaPassword: String?
-    ): Boolean = dao.actualizarPerfil(
-        nombreOriginal = nombreOriginal.trim(),
-        rolOriginal = rolOriginal.trim(),
-        nuevoNombre = nuevoNombre.trim(),
-        nuevoPuesto = nuevoPuesto.trim(),
-        nuevoRol = nuevoRol.trim(),
-        nuevaPassword = nuevaPassword
-    ) > 0
+    ): Boolean {
+        val actualizadoLocal = dao.actualizarPerfil(
+            nombreOriginal = nombreOriginal.trim(),
+            rolOriginal = rolOriginal.trim(),
+            nuevoNombre = nuevoNombre.trim(),
+            nuevoPuesto = nuevoPuesto.trim(),
+            nuevoRol = nuevoRol.trim(),
+            nuevaPassword = nuevaPassword
+        ) > 0
+
+        try {
+            val listaRemota = api.listarUsuarios().body().orEmpty()
+            val coincidentes = listaRemota.filter {
+                it.nombre.equals(nombreOriginal.trim(), ignoreCase = true) &&
+                    it.rol.equals(rolOriginal.trim(), ignoreCase = true)
+            }
+            coincidentes.forEach { remoto ->
+                api.actualizarPerfil(
+                    id = remoto.id,
+                    request = ActualizarPerfilRequestDto(
+                        nombre = nuevoNombre.trim(),
+                        rol = nuevoRol.trim(),
+                        puesto = nuevoPuesto.trim(),
+                        nuevaPassword = nuevaPassword
+                    )
+                )
+            }
+        } catch (_: Exception) {
+            // Continuar sin fallar si ms-usuarios está desconectado
+        }
+
+        return actualizadoLocal
+    }
 
     /**
-     * Siembra los 4 roles del sistema la primera vez que se abre la app,
-     * replicando el patrón de ProductoRepository.sembrarSiVacio().
+     * Siembra los 4 roles del sistema en Room si la tabla está vacía.
      */
     suspend fun sembrarSiVacio() {
         if (dao.contarUsuarios() == 0) {
@@ -58,11 +211,6 @@ class UsuarioRepository(private val dao: UsuarioDAO) {
     }
 
     companion object {
-        /**
-         * Semilla inicial de los 4 roles. Cada rol queda accesible por su
-         * correo "testN@bexai.cl" y por su alias descriptivo, tal como se
-         * documenta en la guía de estudio del equipo.
-         */
         val usuariosDeEjemplo = listOf(
             Usuario(
                 email = "test1@bexai.cl",

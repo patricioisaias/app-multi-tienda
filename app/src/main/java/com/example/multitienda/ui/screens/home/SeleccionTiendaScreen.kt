@@ -45,6 +45,7 @@ fun SeleccionTiendaScreen(
 
     LaunchedEffect(Unit) {
         TiendaRepository.cargarTiendas(context)
+        TiendaRepository.sincronizarDesdeServidor(context)
     }
 
     Column(

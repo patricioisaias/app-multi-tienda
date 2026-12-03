@@ -13,6 +13,9 @@ interface UsuarioDAO {
     @Insert
     suspend fun insertar(usuario: Usuario)
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun guardarOActualizar(usuario: Usuario)
+
     /**
      * Inserción idempotente usada por la semilla inicial: si la tabla ya
      * contiene los correos, no lanza excepción ni duplica filas.

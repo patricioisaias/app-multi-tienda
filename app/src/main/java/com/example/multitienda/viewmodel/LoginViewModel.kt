@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.multitienda.data.local.AppDatabase
+import com.example.multitienda.data.repository.ResultadoAutenticacion
 import com.example.multitienda.data.repository.UsuarioRepository
 import com.example.multitienda.modelo.PerfilAcceso
 import com.example.multitienda.modelo.Usuario
@@ -120,27 +121,33 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
         _state.update { it.copy(isLoading = true) }
 
         viewModelScope.launch {
-            val cuenta = usuarioRepository.obtenerPorEmail(email)
-
-            val errorEmailDb = if (cuenta == null) "Usuario no registrado" else null
-            val errorPasswordDb = if (cuenta != null && password != cuenta.password) {
-                "Contraseña incorrecta"
-            } else null
-
-            if (errorEmailDb != null || errorPasswordDb != null || cuenta == null) {
-                _state.update {
-                    it.copy(
-                        isLoading = false,
-                        errorEmail = errorEmailDb,
-                        errorPassword = errorPasswordDb
-                    )
+            when (val resultado = usuarioRepository.autenticar(email, password)) {
+                is ResultadoAutenticacion.UsuarioNoRegistrado -> {
+                    _state.update {
+                        it.copy(
+                            isLoading = false,
+                            errorEmail = "Usuario no registrado",
+                            errorPassword = null
+                        )
+                    }
                 }
-                return@launch
-            }
 
-            delay(350)
-            _state.update { it.copy(isLoading = false) }
-            _loginExitoso.value = cuenta.aCredenciales()
+                is ResultadoAutenticacion.PasswordIncorrecta -> {
+                    _state.update {
+                        it.copy(
+                            isLoading = false,
+                            errorEmail = null,
+                            errorPassword = "Contraseña incorrecta"
+                        )
+                    }
+                }
+
+                is ResultadoAutenticacion.Exito -> {
+                    delay(250)
+                    _state.update { it.copy(isLoading = false) }
+                    _loginExitoso.value = resultado.usuario.aCredenciales()
+                }
+            }
         }
     }
 

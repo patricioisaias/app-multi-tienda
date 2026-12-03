@@ -32,6 +32,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,16 +41,19 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.multitienda.data.repository.TiendaRepository
 import com.example.multitienda.util.HapticFeedbackHelper
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AdminTiendasScreen(onVolver: () -> Unit) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val tiendas by TiendaRepository.tiendas.collectAsState()
     var mensajeRestriccion by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
         TiendaRepository.cargarTiendas(context)
+        TiendaRepository.sincronizarDesdeServidor(context)
     }
 
     Scaffold(
@@ -164,16 +168,18 @@ fun AdminTiendasScreen(onVolver: () -> Unit) {
                             Switch(
                                 checked = tienda.habilitada,
                                 onCheckedChange = { nuevoEstado ->
-                                    val cambiado = TiendaRepository.cambiarEstadoTienda(
-                                        context = context,
-                                        id = tienda.id,
-                                        nuevoEstado = nuevoEstado
-                                    )
-                                    if (!cambiado) {
-                                        HapticFeedbackHelper.vibrarAlerta(context)
-                                        mensajeRestriccion = "Debe mantener al menos una sucursal habilitada para operar."
-                                    } else {
-                                        mensajeRestriccion = null
+                                    scope.launch {
+                                        val cambiado = TiendaRepository.cambiarEstadoTiendaRemoto(
+                                            context = context,
+                                            id = tienda.id,
+                                            nuevoEstado = nuevoEstado
+                                        )
+                                        if (!cambiado) {
+                                            HapticFeedbackHelper.vibrarAlerta(context)
+                                            mensajeRestriccion = "Debe mantener al menos una sucursal habilitada para operar."
+                                        } else {
+                                            mensajeRestriccion = null
+                                        }
                                     }
                                 }
                             )

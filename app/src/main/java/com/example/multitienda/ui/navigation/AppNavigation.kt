@@ -45,9 +45,10 @@ fun AppNavigation() {
 
     val tiendas by TiendaRepository.tiendas.collectAsState()
 
-    // Cargar estado persistido de tiendas habilitadas al iniciar
+    // Cargar estado persistido de tiendas habilitadas y sincronizar con MS-1 al iniciar
     LaunchedEffect(Unit) {
         TiendaRepository.cargarTiendas(context)
+        TiendaRepository.sincronizarDesdeServidor(context)
     }
 
     // Si la tienda actual fue suspendida por el perfil Gerencial, reasignar a la primera tienda habilitada
