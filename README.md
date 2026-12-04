@@ -60,6 +60,12 @@ El proyecto incluye **3 microservicios Spring Boot autónomos** con base de dato
 5. **Integración Backend con Retrofit *Offline-First* (`IE 3.1.2`):**
    - [`RetrofitClient.kt`](app/src/main/java/com/example/multitienda/data/remote/RetrofitClient.kt) detecta automáticamente **Emulador** (`10.0.2.2`) vs **Celular Físico USB** (`127.0.0.1` + `adb reverse`) y expone los clientes para los 3 microservicios + `mindicador.cl`.
    - [`UsuarioApiService.kt`](app/src/main/java/com/example/multitienda/data/remote/UsuarioApiService.kt) sincroniza autenticación, registro, recuperación, perfil y tiendas con `ms-usuarios` manteniendo respaldo local en Room/SharedPreferences.
+6. **Pruebas Unitarias con JUnit 4 + MockK + Coroutines Test (`IE 3.2.1`):**
+   - Suites implementadas en `app/src/test/java/com/example/multitienda/`: `PerfilAccesoTest`, `LoginViewModelTest`, `UsuarioRepositoryTest` y `TiendaRepositoryTest` (28 tests pasando con `.\gradlew.bat testDebugUnitTest`).
+7. **Ejecutable APK Firmado Digitalmente (`IE 3.3.1`):**
+   - **APK firmado listo para instalar:** [`apk/multitienda-release-signed.apk`](apk/multitienda-release-signed.apk) *(APK Signature Scheme v2 verificado con `apksigner`, RSA 2048-bit)*.
+   - **Keystore `.jks`:** [`app/keystore/multitienda-release.jks`](app/keystore/multitienda-release.jks) configurado en `signingConfigs.release` dentro de [`app/build.gradle.kts`](app/build.gradle.kts).
+   - **Credenciales de firma (entrega académica EFT):** Alias `multitienda-release` · Store/Key Password `bexai2026` · DN `CN=BexAI MultiTienda, OU=DSY1105, O=DuocUC, L=Santiago, ST=RM, C=CL`.
 
 ---
 
@@ -76,6 +82,8 @@ El proyecto incluye **3 microservicios Spring Boot autónomos** con base de dato
 
 ```text
 MultiTienda/
+├── apk/
+│   └── multitienda-release-signed.apk     # Ejecutable APK firmado (Release v2)
 ├── backend-microservicios/                # Backend propio en Spring Boot + H2
 │   ├── iniciar-microservicios.bat         # Lanzador 1-clic (Windows) + adb reverse USB
 │   ├── iniciar-microservicios.ps1         # Script PowerShell lanzador de los 3 puertos
@@ -83,6 +91,8 @@ MultiTienda/
 │   ├── ms-productos/                      # MS-2 (Puerto 8082 - Daniel)
 │   └── ms-movimientos/                    # MS-3 (Puerto 8083 - Angelo)
 ├── docs/                                  # Guías de estudio, defensa y plan EFT
+├── app/keystore/
+│   └── multitienda-release.jks            # Llave de firma digital PKCS12 (RSA 2048)
 └── app/src/main/java/com/example/multitienda/
     ├── MainActivity.kt                    # Actividad única contenedora
     ├── data/
