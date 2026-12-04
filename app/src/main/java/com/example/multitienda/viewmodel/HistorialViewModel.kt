@@ -13,11 +13,12 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 
-class HistorialViewModel(application: Application) : AndroidViewModel(application) {
-
-    private val movimientoRepository = MovimientoRepository(
+class HistorialViewModel @JvmOverloads constructor(
+    application: Application,
+    private val movimientoRepository: MovimientoRepository = MovimientoRepository(
         AppDatabase.getDatabase(application).movimientoDAO()
     )
+) : AndroidViewModel(application) {
 
     private val _filtro = MutableStateFlow("")
     val filtro: StateFlow<String> = _filtro.asStateFlow()
