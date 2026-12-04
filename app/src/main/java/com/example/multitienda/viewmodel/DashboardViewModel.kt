@@ -35,18 +35,7 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     val metricas: StateFlow<MetricasDashboard> = productoRepository.productos.map { lista ->
-        val skus = lista.size
-        val unidades = lista.sumOf { it.stock }
-        val quiebres = lista.count { it.stock <= it.stockMinimo }
-        val pct = if (skus > 0) (quiebres.toFloat() / skus.toFloat()) * 100f else 0f
-        val valorizacionClp = lista.sumOf { it.precio * it.stock }
-        MetricasDashboard(
-            totalSkus = skus,
-            totalUnidades = unidades,
-            totalQuiebres = quiebres,
-            porcentajeQuiebre = pct,
-            valorizacionTotalClp = valorizacionClp
-        )
+        calcularMetricas(lista)
     }.stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(5000),
@@ -70,6 +59,23 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
     fun actualizarDolarObservado() {
         viewModelScope.launch {
             CurrencyExchangeProvider.cargarDolar(forzar = true)
+        }
+    }
+
+    companion object {
+        fun calcularMetricas(lista: List<Producto>): MetricasDashboard {
+            val skus = lista.size
+            val unidades = lista.sumOf { it.stock }
+            val quiebres = lista.count { it.stock <= it.stockMinimo }
+            val pct = if (skus > 0) (quiebres.toFloat() / skus.toFloat()) * 100f else 0f
+            val valorizacionClp = lista.sumOf { it.precio * it.stock }
+            return MetricasDashboard(
+                totalSkus = skus,
+                totalUnidades = unidades,
+                totalQuiebres = quiebres,
+                porcentajeQuiebre = pct,
+                valorizacionTotalClp = valorizacionClp
+            )
         }
     }
 }

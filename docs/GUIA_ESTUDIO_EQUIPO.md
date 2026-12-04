@@ -695,3 +695,37 @@ val errorPrecio = when {
 18. **Compose BOM:** Define automáticamente versiones compatibles para todas las librerías de Jetpack Compose.
 19. **`AndroidViewModel` vs `ViewModel`:** `ProductoViewModel` requiere el contexto `Application` para inicializar `AppDatabase.getDatabase(application)`, mientras que `LoginViewModel` no abre SQLite.
 20. **Escalabilidad hacia API REST:** Solo se modifica la capa **Repository** (`ProductoRepository` y `MovimientoRepository`); las vistas y ViewModels quedan intactos.
+
+---
+
+## Capítulo 15: Actualización EFT (Fases 1 a 5 — POO, Microservicios, API Externa y Tests)
+
+> Esta sección complementa los capítulos base con toda la arquitectura incorporada para la **Evaluación Final Transversal (EFT)** a través de las 5 Fases del equipo.
+
+### 15.1 Fase 1 y Fase 2: POO Polimórfico (4 Roles), Room v3, Cuenta Completa y Tema BexAI
+* **Herencia y Polimorfismo (`IE 1.3.1`):** `modelo/PerfilAcceso.kt` define la clase abstracta `PerfilAcceso` y sus 4 subclases (`PerfilOperador`, `PerfilBodega`, `PerfilAuditor`, `PerfilGerencial`), sobrescribiendo con `override fun` sus permisos, descripciones y privilegios, con manejo seguro de excepciones en `PerfilAcceso.desdeRol()`.
+* **Persistencia de Usuarios (`AppDatabase` v3):** Se incorporó la tabla `usuarios` (`Usuario.kt`, `UsuarioDAO.kt`, `UsuarioRepository.kt`) para persistir cuentas registradas, recuperaciones de contraseña y ediciones de perfil.
+* **Flujo Completo de Cuenta (`IE 3.1.1`):**
+  * `RegistroUsuarioScreen.kt` (Patricio): registro validado con selección entre los 4 roles.
+  * `RecuperarPasswordScreen.kt` (Daniel): actualización de contraseña persistida en Room.
+  * `EditarPerfilScreen.kt` + `EditarPerfilViewModel.kt` (Angelo): edición en vivo de nombre, puesto/rol y contraseña opcional con feedback háptico (`HapticFeedbackHelper.vibrarDoblePulso`) y reflejo inmediato en el menú principal.
+* **Identidad Visual Corporativa:** `Color.kt`, `Theme.kt` (`dynamicColor = false`) y `SplashScreen.kt` (Angelo) aplican la paleta oficial **BexAI MultiTienda** (Azul Corporativo `#0D47A1`, Teal `#00695C`, Ámbar `#D97706`) de manera consistente en cualquier teléfono.
+
+### 15.2 Fase 3 y Fase 4: 3 Microservicios Spring Boot + Retrofit *Offline-First* + API Externa
+* **Microservicios Propios (`backend-microservicios/` — `IE 3.1.2`):**
+  * **`ms-usuarios` (Puerto `8081` — Patricio):** Login, registro, recuperación, perfil y tiendas.
+  * **`ms-productos` (Puerto `8082` — Daniel):** CRUD completo de productos y ajuste de stock.
+  * **`ms-movimientos` (Puerto `8083` — Angelo):** `GET /api/movimientos`, `GET /api/movimientos/codigo/{ean}`, `POST /api/movimientos`, `DELETE /api/movimientos/{id}`, `GET /api/alertas/quiebres` y `GET /api/alertas/resumen` con base de datos H2 persistente y consola en `http://localhost:8083/h2-console`.
+* **Cliente Retrofit Centralizado (`RetrofitClient.kt`):** Detecta automáticamente si la app corre en Emulador (`10.0.2.2`) o en Celular Físico por USB con `adb reverse` (`127.0.0.1`), y opera con estrategia **Offline-First** (si el backend local está apagado, respalda con Room sin caídas).
+* **Consumo de API Externa Pública (`IE 3.1.3` — Angelo):**
+  * `data/remote/ExternalCurrencyApiService.kt` consume `GET https://mindicador.cl/api/dolar` mediante `RetrofitClient.retrofitApiExterna`.
+  * `CurrencyExchangeProvider` expone un `StateFlow<IndicadorDolarUiState>` con caché en memoria, recarga manual y respaldo referencial offline (`$950 CLP`).
+  * `DashboardGerencialScreen.kt` muestra el Dólar Observado del día y la valorización total del stock en **CLP y USD**, y `DetalleProductoScreen.kt` muestra el precio unitario y la valorización del stock del producto en **USD en tiempo real**.
+
+### 15.3 Fase 5: Pruebas Unitarias (`IE 3.2.1`) y Firma Digital de APK (`IE 3.3.1`)
+* **Pruebas Unitarias de Angelo (`app/src/test/java/com/example/multitienda/`):**
+  * **`DashboardViewModelTest.kt` (7 tests):** Valida `DashboardViewModel.calcularMetricas` (SKUs, unidades, quiebres, porcentaje, valorización CLP, lista vacía y borde exacto `stock == stockMinimo`), `CurrencyExchangeProvider` contra un `ExternalCurrencyApiService` simulado (respuesta exitosa y fallo de red con fallback), y helpers de conversión/formato CLP → USD.
+  * **`ReposicionViewModelTest.kt` (7 tests):** Valida `ReposicionViewModel.validarCantidad` y `ReposicionViewModel.ejecutarReposicion` utilizando `FakeProductoDAO` y `FakeMovimientoDAO` en memoria, verificando actualización de stock, registro de `Movimiento` de auditoría, tienda por defecto, salida de alerta de quiebre y semilla inicial.
+* **Cómo ejecutar las pruebas en la defensa:** Abrir cualquiera de los archivos en `app/src/test/` y presionar el botón verde **Play (▶)** o correr `.\gradlew.bat :app:testDebugUnitTest`.
+* **Firma Digital del APK (`IE 3.3.1`):** Se utiliza un Keystore `.jks` (`app/keystore/multitienda-release.jks`), configurado en `signingConfigs` de `app/build.gradle.kts`, generando `apk/multitienda-release-signed.apk` firmado con esquemas **V1 (Jar Signature)** y **V2 (Full APK Signature)**.
+
