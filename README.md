@@ -26,8 +26,8 @@ La aplicación cuenta con **4 roles de usuario con privilegios diferenciados** g
 | :--- | :--- | :---: | :--- |
 | **1. Operador de Terreno** | `test1@bexai.cl` / `operador@bexai.cl` | `1234` | • Seleccionar tienda o bodega activa<br>• **Escanear Producto** con cámara (CameraX + ML Kit)<br>• **Registrar Movimiento** directo (Entrada, Salida, Ajuste / Conteo)<br>• **Conteo Físico** y rectificación en pasillo |
 | **2. Encargado de Bodega** | `test2@bexai.cl` / `bodega@bexai.cl` | `1234` | • Seleccionar tienda o bodega activa<br>• **Agregar, Editar y Eliminar Productos** del catálogo maestro<br>• **Consultar Stock Disponible** (Catálogo completo)<br>• **Control de Diferencias** (Sistema vs Físico)<br>• **Alertas de Reposición** y solicitud de abastecimiento |
-| **3. Auditor de Calidad** | `test4@bexai.cl` / `auditor@bexai.cl` | `1234` | • Seleccionar sucursal auditada<br>• **Auditoría de Diferencias de Stock** (Fiscalización teórico vs físico)<br>• **Historial de Modificaciones** (Trazabilidad completa de transacciones)<br>• **Verificar Catálogo y Existencias** (Inspección y conteo verificador)<br>• **Exportar Informe de Auditoría** (Excel `.xlsx` / `.csv`) |
-| **4. Perfil Gerencial** | `test3@bexai.cl` / `gerente@bexai.cl` | `1234` | • **Tablero Analítico (Dashboard)** con KPIs en tiempo real y tipo de cambio USD<br>• **Auditoría de Existencias Globales**<br>• **Alertas de Quiebre de Stock**<br>• **Historial de Modificaciones** (Trazabilidad de toda la red)<br>• **Administración de Tiendas** habilitadas/suspendidas<br>• **Exportar Reportes** ejecutivos (Excel `.xlsx` / `.csv`) |
+| **3. Auditor de Calidad** | `test4@bexai.cl` / `auditor@bexai.cl` | `1234` | • Seleccionar sucursal auditada<br>• **Auditoría de Diferencias de Stock** (Fiscalización teórico vs físico)<br>• **Historial de Modificaciones** (Trazabilidad completa de transacciones)<br>• **Verificar Catálogo y Existencias** (Inspección y conteo verificador)<br>• **Exportar Informe de Auditoría** (CSV real compatible con Excel) |
+| **4. Perfil Gerencial** | `test3@bexai.cl` / `gerente@bexai.cl` | `1234` | • **Tablero Analítico (Dashboard)** con KPIs en tiempo real y tipo de cambio USD<br>• **Auditoría de Existencias Globales**<br>• **Alertas de Quiebre de Stock**<br>• **Historial de Modificaciones** (Trazabilidad de toda la red)<br>• **Administración de Tiendas** habilitadas/suspendidas<br>• **Exportar Reportes** ejecutivos (CSV real desde Room + compartir) |
 
 ---
 
@@ -60,31 +60,24 @@ El proyecto incluye **3 microservicios Spring Boot autónomos** en `backend-micr
 3. **Dos Recursos Nativos del Dispositivo (`IE 2.4.1`):**
    - **Cámara y Flash (`CAMERA`):** CameraX + Google ML Kit Barcode Scanning en `ScannerScreen.kt` con respaldo manual.
    - **Motor Háptico (`VIBRATE`):** `HapticFeedbackHelper.kt` compatible con `VibratorManager` (Android 12+) y `Vibrator`.
-4. **Interfaz Completa, 4 Roles, Gestión de Cuenta y Tema Propio (`IE 3.1.1`):** 26 pantallas funcionales (Login, Registro, Recuperar Contraseña, Editar Perfil, Menú adaptativo, Escáner, Catálogo CRUD, Conteo, Diferencias, Historial, Dashboard, Alertas, Tiendas y Reportes) + paleta corporativa **BexAI** (`dynamicColor = false`).
-5. **Integración Completa Retrofit *Offline-First* (`IE 3.1.2` y `IE 3.1.3`):** [`RetrofitClient.kt`](app/src/main/java/com/example/multitienda/data/remote/RetrofitClient.kt) con detección automática **Emulador** (`10.0.2.2`) vs **Celular Físico USB** (`127.0.0.1` + `adb reverse`), conectado a los 3 microservicios (`UsuarioApiService`, `ProductoApiService`, `MovimientoApiService`) y a `ExternalCurrencyApiService` (`mindicador.cl`).
+4. **Interfaz Completa, 4 Roles, Gestión de Cuenta y Tema Propio (`IE 3.1.1`):** 26 pantallas funcionales (Login, Registro, Recuperar Contraseña, Editar Perfil, Menú adaptativo, Escáner, Catálogo CRUD, Conteo, Diferencias, Historial, Dashboard, Alertas, Tiendas y Exportación CSV real), ícono corporativo propio **BexAI**, transiciones suaves en `NavHost` y paleta corporativa **BexAI** (`dynamicColor = false`).
+5. **Integración Completa Retrofit *Offline-First* (`IE 3.1.2` y `IE 3.1.3`):** [`RetrofitClient.kt`](app/src/main/java/com/example/multitienda/data/remote/RetrofitClient.kt) con detección automática **Emulador** (`10.0.2.2`) vs **Celular Físico USB** (`127.0.0.1` + `adb reverse`), conectado a los 3 microservicios (`UsuarioApiService`, `ProductoApiService` con sincronización automática de catálogo y `GlobalExceptionHandler`, `MovimientoApiService`) y a `ExternalCurrencyApiService` (`mindicador.cl`).
 
 ---
 
-## Pruebas Unitarias y Verificación (`IE 3.2.1` — 70 Tests Aprobados)
+## Pruebas Unitarias y Verificación (`IE 3.2.1` — 10 Tests Aprobados)
 
-La app cuenta con **70 pruebas unitarias funcionales** distribuidas en **10 suites** (`JUnit 4 + MockK 1.13.13 + Coroutines Test 1.9.0`) cubriendo todos los `ViewModels`, `Repositories` y jerarquía POO:
+La app cuenta con **10 pruebas unitarias clave, variadas y fáciles de explicar** organizadas en **3 suites por dominio** (`JUnit 4 + MockK 1.13.13 + Coroutines Test 1.9.0`), cubriendo POO, Auth, Catálogo, Ajustes, Recuperación de Clave, Dashboard, API Externa y Reposición:
 
-| Suite de Pruebas | Responsable | Cantidad | Cobertura Principal |
-| :--- | :--- | :---: | :--- |
-| [`PerfilAccesoTest.kt`](app/src/test/java/com/example/multitienda/PerfilAccesoTest.kt) | Patricio Céspedes | 7 | Herencia, polimorfismo de los 4 roles y excepciones |
-| [`LoginViewModelTest.kt`](app/src/test/java/com/example/multitienda/LoginViewModelTest.kt) | Patricio Céspedes | 8 | Validaciones de login, selección rápida y registro de usuarios |
-| [`UsuarioRepositoryTest.kt`](app/src/test/java/com/example/multitienda/UsuarioRepositoryTest.kt) | Patricio Céspedes | 7 | Estrategia *Offline-First* entre `ms-usuarios` y Room |
-| [`TiendaRepositoryTest.kt`](app/src/test/java/com/example/multitienda/TiendaRepositoryTest.kt) | Patricio Céspedes | 5 | Persistencia de tiendas, bloqueo última activa y sincronización |
-| [`AjusteViewModelTest.kt`](app/src/test/java/com/example/multitienda/viewmodel/AjusteViewModelTest.kt) | Daniel Aedo | 10 | Entradas, salidas, bloqueo por stock insuficiente y conteos |
-| [`ProductoViewModelTest.kt`](app/src/test/java/com/example/multitienda/viewmodel/ProductoViewModelTest.kt) | Daniel Aedo | 8 | CRUD catálogo, códigos duplicados, búsqueda y conteo físico |
-| [`RecuperarPasswordViewModelTest.kt`](app/src/test/java/com/example/multitienda/viewmodel/RecuperarPasswordViewModelTest.kt) | Daniel Aedo | 7 | Validación de correo, nueva contraseña y confirmación |
-| [`HistorialViewModelTest.kt`](app/src/test/java/com/example/multitienda/viewmodel/HistorialViewModelTest.kt) | Daniel Aedo | 4 | Filtrado reactivo por código de barras y tipo de movimiento |
-| [`DashboardViewModelTest.kt`](app/src/test/java/com/example/multitienda/DashboardViewModelTest.kt) | Angelo Ponce | 7 | KPIs en tiempo real, % quiebre, API `mindicador.cl` y conversión USD |
-| [`ReposicionViewModelTest.kt`](app/src/test/java/com/example/multitienda/ReposicionViewModelTest.kt) | Angelo Ponce | 7 | Validación y ejecución de órdenes de reposición y auditoría |
-| **Total App Android** | **Equipo Completo** | **70** | **100% Aprobados (0 fallos, 0 errores, 0 warnings)** |
+| Suite de Pruebas | Cantidad | Cobertura Principal (Tests `01` al `10`) |
+| :--- | :---: | :--- |
+| [`AuthYRolesTest.kt`](app/src/test/java/com/example/multitienda/AuthYRolesTest.kt) | 3 | `test01` Polimorfismo 4 roles (`PerfilAcceso`), `test02` Validación de login inválido, `test03` Bloqueo al desactivar última sucursal activa |
+| [`InventarioYAjusteTest.kt`](app/src/test/java/com/example/multitienda/InventarioYAjusteTest.kt) | 4 | `test04` Validación de formulario de producto, `test05` Bloqueo de código de barras duplicado, `test06` Bloqueo de salida sin stock suficiente, `test07` Recuperación de contraseña |
+| [`DashboardYReposicionTest.kt`](app/src/test/java/com/example/multitienda/DashboardYReposicionTest.kt) | 3 | `test08` Cálculo de KPIs y % quiebre en Dashboard, `test09` Conversión CLP → USD con dólar observado (`mindicador.cl`), `test10` Ejecución de reposición y registro de movimiento de auditoría |
+| **Total App Android** | **10** | **100% Aprobados (0 fallos, 0 errores, 0 warnings)** |
 
 ```powershell
-# Ejecutar los 70 tests unitarios de la app Android
+# Ejecutar los 10 tests unitarios de la app Android
 $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
 .\gradlew.bat :app:testDebugUnitTest
 
@@ -153,7 +146,7 @@ MultiTienda/
     │   ├── viewmodel/                     # Login, RecuperarPassword, EditarPerfil, Producto, Ajuste, Dashboard, Historial, Reposicion
     │   ├── util/                          # HapticFeedbackHelper
     │   └── ui/                            # components/, navigation/, theme/, screens/
-    └── test/java/com/example/multitienda/ # 10 suites JUnit 4 + MockK (70 tests aprobados)
+    └── test/java/com/example/multitienda/ # 3 suites JUnit 4 + MockK (10 tests clave aprobados)
 ```
 
 ---

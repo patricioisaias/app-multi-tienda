@@ -67,6 +67,12 @@ class ProductoViewModel @JvmOverloads constructor(
         }
     }
 
+    fun sincronizarCatalogo() {
+        viewModelScope.launch {
+            productoRepository.sincronizarDesdeServidor()
+        }
+    }
+
     fun onBusquedaChange(texto: String) {
         _busqueda.value = texto
     }

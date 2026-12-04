@@ -1,6 +1,11 @@
 package com.example.multitienda.ui.navigation
 
 import android.net.Uri
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -61,7 +66,19 @@ fun AppNavigation() {
 
     NavHost(
         navController = navController,
-        startDestination = AppRoutes.SPLASH
+        startDestination = AppRoutes.SPLASH,
+        enterTransition = {
+            slideInHorizontally(animationSpec = tween(240)) { it / 5 } + fadeIn(tween(220))
+        },
+        exitTransition = {
+            fadeOut(animationSpec = tween(180))
+        },
+        popEnterTransition = {
+            slideInHorizontally(animationSpec = tween(240)) { -it / 5 } + fadeIn(tween(220))
+        },
+        popExitTransition = {
+            slideOutHorizontally(animationSpec = tween(220)) { it / 5 } + fadeOut(tween(180))
+        }
     ) {
         // 1. Splash Screen
         composable(AppRoutes.SPLASH) {
