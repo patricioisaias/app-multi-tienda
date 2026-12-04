@@ -4,6 +4,8 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.multitienda.data.local.AppDatabase
+import com.example.multitienda.data.remote.CurrencyExchangeProvider
+import com.example.multitienda.data.remote.IndicadorDolarUiState
 import com.example.multitienda.data.repository.ProductoRepository
 import com.example.multitienda.modelo.Producto
 import kotlinx.coroutines.flow.SharingStarted
@@ -16,7 +18,8 @@ data class MetricasDashboard(
     val totalSkus: Int = 0,
     val totalUnidades: Int = 0,
     val totalQuiebres: Int = 0,
-    val porcentajeQuiebre: Float = 0f
+    val porcentajeQuiebre: Float = 0f,
+    val valorizacionTotalClp: Double = 0.0
 )
 
 class DashboardViewModel(application: Application) : AndroidViewModel(application) {
@@ -37,11 +40,13 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
         val unidades = lista.sumOf { it.stock }
         val quiebres = lista.count { it.stock <= it.stockMinimo }
         val pct = if (skus > 0) (quiebres.toFloat() / skus.toFloat()) * 100f else 0f
+        val valorizacionClp = lista.sumOf { it.precio * it.stock }
         MetricasDashboard(
             totalSkus = skus,
             totalUnidades = unidades,
             totalQuiebres = quiebres,
-            porcentajeQuiebre = pct
+            porcentajeQuiebre = pct,
+            valorizacionTotalClp = valorizacionClp
         )
     }.stateIn(
         viewModelScope,
@@ -54,4 +59,18 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
         SharingStarted.WhileSubscribed(5000),
         emptyList()
     )
+
+    val indicadorDolar: StateFlow<IndicadorDolarUiState> = CurrencyExchangeProvider.estado
+
+    init {
+        viewModelScope.launch {
+            CurrencyExchangeProvider.cargarDolar()
+        }
+    }
+
+    fun actualizarDolarObservado() {
+        viewModelScope.launch {
+            CurrencyExchangeProvider.cargarDolar(forzar = true)
+        }
+    }
 }

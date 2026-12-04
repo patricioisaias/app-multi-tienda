@@ -53,10 +53,14 @@ data class LoginCredenciales(
  * UsuarioRepository. En la Fase 2 se agregará la actualización de contraseña
  * sobre esa misma tabla.
  */
-class LoginViewModel(application: Application) : AndroidViewModel(application) {
+class LoginViewModel internal constructor(
+    application: Application,
+    private val usuarioRepository: UsuarioRepository
+) : AndroidViewModel(application) {
 
-    private val usuarioRepository = UsuarioRepository(
-        AppDatabase.getDatabase(application).usuarioDAO()
+    constructor(application: Application) : this(
+        application,
+        UsuarioRepository(AppDatabase.getDatabase(application).usuarioDAO())
     )
 
     private val _state = MutableStateFlow(LoginUiState())

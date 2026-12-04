@@ -20,8 +20,18 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        create("release") {
+            storeFile = file("keystore/multitienda-release.jks")
+            storePassword = project.findProperty("RELEASE_STORE_PASSWORD") as String? ?: "bexai2026"
+            keyAlias = project.findProperty("RELEASE_KEY_ALIAS") as String? ?: "multitienda-release"
+            keyPassword = project.findProperty("RELEASE_KEY_PASSWORD") as String? ?: "bexai2026"
+        }
+    }
+
     buildTypes {
         release {
+            signingConfig = signingConfigs.getByName("release")
             optimization {
                 enable = true
                 packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
