@@ -131,6 +131,8 @@ Set-Location backend-microservicios\ms-movimientos
 
 ```text
 MultiTienda/
+├── apk/
+│   └── multitienda-release-signed.apk     # Ejecutable APK firmado (Release v2)
 ├── backend-microservicios/                # Backend propio en Spring Boot + H2
 │   ├── iniciar-microservicios.bat         # Lanzador 1-clic (Windows) + adb reverse USB
 │   ├── iniciar-microservicios.ps1         # Script PowerShell lanzador de los 3 puertos
@@ -138,6 +140,8 @@ MultiTienda/
 │   ├── ms-productos/                      # MS-2 (Puerto 8082 - Daniel)
 │   └── ms-movimientos/                    # MS-3 (Puerto 8083 - Angelo)
 ├── docs/                                  # Guías de estudio, defensa y plan EFT
+├── app/keystore/
+│   └── multitienda-release.jks            # Llave de firma digital PKCS12 (RSA 2048)
 └── app/src/main/java/com/example/multitienda/
     ├── MainActivity.kt                    # Actividad única contenedora
     ├── data/

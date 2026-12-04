@@ -19,11 +19,15 @@ data class AjusteEstado(
     val confirmado: Boolean = false
 )
 
-class AjusteViewModel(application: Application) : AndroidViewModel(application) {
-
-    private val db = AppDatabase.getDatabase(application)
-    private val productoRepository = ProductoRepository(db.productoDAO())
-    private val movimientoRepository = MovimientoRepository(db.movimientoDAO())
+class AjusteViewModel @JvmOverloads constructor(
+    application: Application,
+    private val productoRepository: ProductoRepository = ProductoRepository(
+        AppDatabase.getDatabase(application).productoDAO()
+    ),
+    private val movimientoRepository: MovimientoRepository = MovimientoRepository(
+        AppDatabase.getDatabase(application).movimientoDAO()
+    )
+) : AndroidViewModel(application) {
 
     private val _estado = MutableStateFlow(AjusteEstado())
     val estado: StateFlow<AjusteEstado> = _estado.asStateFlow()
