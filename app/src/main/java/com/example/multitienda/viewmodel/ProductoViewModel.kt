@@ -18,14 +18,15 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-class ProductoViewModel(application: Application) : AndroidViewModel(application) {
-
-    private val productoRepository = ProductoRepository(
+class ProductoViewModel @JvmOverloads constructor(
+    application: Application,
+    private val productoRepository: ProductoRepository = ProductoRepository(
         AppDatabase.getDatabase(application).productoDAO()
-    )
-    private val movimientoRepository = MovimientoRepository(
+    ),
+    private val movimientoRepository: MovimientoRepository = MovimientoRepository(
         AppDatabase.getDatabase(application).movimientoDAO()
     )
+) : AndroidViewModel(application) {
 
     private val _busqueda = MutableStateFlow("")
     val busqueda: StateFlow<String> = _busqueda.asStateFlow()

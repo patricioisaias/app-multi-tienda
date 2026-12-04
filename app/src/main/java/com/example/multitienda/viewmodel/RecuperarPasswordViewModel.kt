@@ -28,11 +28,12 @@ data class RecuperarPasswordUiState(
  * Valida el correo y la nueva clave en el ViewModel y persiste el cambio en
  * la tabla Room "usuarios" mediante UsuarioRepository.actualizarPassword().
  */
-class RecuperarPasswordViewModel(application: Application) : AndroidViewModel(application) {
-
-    private val usuarioRepository = UsuarioRepository(
+class RecuperarPasswordViewModel @JvmOverloads constructor(
+    application: Application,
+    private val usuarioRepository: UsuarioRepository = UsuarioRepository(
         AppDatabase.getDatabase(application).usuarioDAO()
     )
+) : AndroidViewModel(application) {
 
     private val _state = MutableStateFlow(RecuperarPasswordUiState())
     val state: StateFlow<RecuperarPasswordUiState> = _state.asStateFlow()
