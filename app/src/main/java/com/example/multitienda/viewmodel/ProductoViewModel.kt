@@ -62,6 +62,7 @@ class ProductoViewModel(application: Application) : AndroidViewModel(application
     init {
         viewModelScope.launch {
             productoRepository.sembrarSiVacio()
+            productoRepository.sincronizarDesdeServidor()
         }
     }
 

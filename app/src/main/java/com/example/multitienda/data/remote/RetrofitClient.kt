@@ -122,4 +122,9 @@ object RetrofitClient {
     val usuarioApi: UsuarioApiService by lazy {
         retrofitUsuarios.create(UsuarioApiService::class.java)
     }
+
+    /** Servicio listo para consumir MS-2 (Catálogo de Productos e Inventario) */
+    val productoApi: ProductoApiService by lazy {
+        retrofitProductos.create(ProductoApiService::class.java)
+    }
 }

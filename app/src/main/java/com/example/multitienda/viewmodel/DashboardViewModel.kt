@@ -28,6 +28,7 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
     init {
         viewModelScope.launch {
             productoRepository.sembrarSiVacio()
+            productoRepository.sincronizarDesdeServidor()
         }
     }
 
