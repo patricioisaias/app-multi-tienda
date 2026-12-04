@@ -127,4 +127,9 @@ object RetrofitClient {
     val productoApi: ProductoApiService by lazy {
         retrofitProductos.create(ProductoApiService::class.java)
     }
+
+    /** Servicio listo para consumir MS-3 (Movimientos, Auditoría y Alertas) */
+    val movimientoApi: MovimientoApiService by lazy {
+        retrofitMovimientos.create(MovimientoApiService::class.java)
+    }
 }
