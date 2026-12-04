@@ -60,12 +60,61 @@ El proyecto incluye **3 microservicios Spring Boot autónomos** con base de dato
 5. **Integración Backend con Retrofit *Offline-First* (`IE 3.1.2`):**
    - [`RetrofitClient.kt`](app/src/main/java/com/example/multitienda/data/remote/RetrofitClient.kt) detecta automáticamente **Emulador** (`10.0.2.2`) vs **Celular Físico USB** (`127.0.0.1` + `adb reverse`) y expone los clientes para los 3 microservicios + `mindicador.cl`.
    - [`UsuarioApiService.kt`](app/src/main/java/com/example/multitienda/data/remote/UsuarioApiService.kt) sincroniza autenticación, registro, recuperación, perfil y tiendas con `ms-usuarios` manteniendo respaldo local en Room/SharedPreferences.
-6. **Pruebas Unitarias con JUnit 4 + MockK + Coroutines Test (`IE 3.2.1`):**
-   - Suites implementadas en `app/src/test/java/com/example/multitienda/`: `PerfilAccesoTest`, `LoginViewModelTest`, `UsuarioRepositoryTest` y `TiendaRepositoryTest` (28 tests pasando con `.\gradlew.bat testDebugUnitTest`).
-7. **Ejecutable APK Firmado Digitalmente (`IE 3.3.1`):**
-   - **APK firmado listo para instalar:** [`apk/multitienda-release-signed.apk`](apk/multitienda-release-signed.apk) *(APK Signature Scheme v2 verificado con `apksigner`, RSA 2048-bit)*.
-   - **Keystore `.jks`:** [`app/keystore/multitienda-release.jks`](app/keystore/multitienda-release.jks) configurado en `signingConfigs.release` dentro de [`app/build.gradle.kts`](app/build.gradle.kts).
-   - **Credenciales de firma (entrega académica EFT):** Alias `multitienda-release` · Store/Key Password `bexai2026` · DN `CN=BexAI MultiTienda, OU=DSY1105, O=DuocUC, L=Santiago, ST=RM, C=CL`.
+6. **Consumo de API Externa Pública vía Retrofit (`IE 3.1.3`):**
+   - [`ExternalCurrencyApiService.kt`](app/src/main/java/com/example/multitienda/data/remote/ExternalCurrencyApiService.kt) consume el endpoint público oficial **`GET https://mindicador.cl/api/dolar`** mediante `RetrofitClient.retrofitApiExterna` y `CurrencyExchangeProvider`.
+   - Muestra el **Dólar Observado del día** y la **valorización del stock / precio en CLP y USD en tiempo real** en `DashboardGerencialScreen.kt` y `DetalleProductoScreen.kt`, con respaldo referencial seguro si no hay conexión a Internet.
+7. **Pruebas Unitarias y de Integración (`IE 3.2.1`):**
+   - **App Android (`app/src/test/`):** [`DashboardViewModelTest.kt`](app/src/test/java/com/example/multitienda/DashboardViewModelTest.kt) (7 tests de KPIs, quiebres, consumo de `mindicador.cl`, fallback sin red y conversión CLP → USD) y [`ReposicionViewModelTest.kt`](app/src/test/java/com/example/multitienda/ReposicionViewModelTest.kt) (7 tests de validación, reposición transaccional, auditoría de movimientos y seed con DAOs en memoria).
+   - **Microservicios (`MockMvc`):** Pruebas de integración en `ms-usuarios`, `ms-productos` y `ms-movimientos`.
+8. **Firma Digital y Empaquetado de APK (`IE 3.3.1`):**
+   - Almacén de llaves (*Keystore*): `app/keystore/multitienda-release.jks` (algoritmo RSA 2048 bits, configurado en `signingConfigs` de `app/build.gradle.kts`).
+   - Ejecutable firmado de producción: `apk/multitienda-release-signed.apk` (firmado con esquemas **V1 Jar Signature** y **V2 Full APK Signature**).
+
+---
+
+## API Externa Pública Consumida (`IE 3.1.3`)
+
+| Servicio | URL Base / Endpoint | Método | Uso en la App Android | Respaldo Offline |
+| :--- | :--- | :---: | :--- | :--- |
+| **Mindicador.cl (Banco Central de Chile)** | `https://mindicador.cl/api/dolar` | `GET` | Dólar Observado del día y conversión en tiempo real de precios y valorización total de stock (**CLP → USD**) en `DashboardGerencialScreen` y `DetalleProductoScreen`. | Valor referencial automático (`$950 CLP`) sin interrumpir la UI. |
+
+---
+
+## Pruebas Unitarias y Verificación (`IE 3.2.1`)
+
+Para ejecutar la batería de pruebas unitarias de la app Android desde la raíz del repositorio:
+
+```powershell
+# Windows (usando el JDK integrado de Android Studio)
+$env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
+.\gradlew.bat :app:testDebugUnitTest --no-daemon
+```
+
+Para ejecutar las pruebas de integración `MockMvc` del microservicio de Movimientos y Alertas:
+
+```powershell
+Set-Location backend-microservicios\ms-movimientos
+.\gradlew.bat test --no-daemon
+```
+
+---
+
+## Firma Digital y Generación del APK (`IE 3.3.1`)
+
+1. **Keystore de firma:** `app/keystore/multitienda-release.jks` *(configurado en el bloque `signingConfigs` de `app/build.gradle.kts` en la rama de firma final)*.
+2. **Ruta del APK firmado:** `apk/multitienda-release-signed.apk`.
+3. **Generación desde Android Studio:** **Build ➔ Generate Signed Bundle / APK... ➔ APK** ➔ seleccionar `.jks` ➔ variante `release` ➔ marcar firmas **V1** y **V2** ➔ **Create**.
+4. **Generación por CLI:** `.\gradlew.bat :app:assembleRelease`.
+
+---
+
+## Colaboración, Ramas y Aportes por Integrante (`IE 2.3.2`)
+
+| Integrante | Ramas Principales (Fases 1 a 5) | Aportes Técnicos Clave |
+| :--- | :--- | :--- |
+| **Patricio Céspedes** | `feat/fase1-patricio-poo-4roles`, `feat/fase3-patricio-ms-usuarios`, `feat/fase4-patricio-retrofit-usuarios` | POO polimórfico (`PerfilAcceso` + 4° rol Auditor), `RegistroUsuarioScreen`, Microservicio `ms-usuarios` (`8081`), `RetrofitClient` auto Emulador/USB, `UsuarioApiService`, pruebas de Auth y firma APK (`.jks`). |
+| **Daniel Aedo** | `feat/fase1-daniel-usuarios-room`, `feat/fase2-daniel-recuperar-password`, `feat/fase3-daniel-microservicio-productos`, `feat/fase4-daniel-retrofit-productos` | Room v3 (`Usuario`, `UsuarioDAO`, `UsuarioRepository`), `RecuperarPasswordScreen`, Microservicio `ms-productos` (`8082`), `ProductoApiService` + sincronización CRUD Offline-First y pruebas de catálogo/ajuste/historial. |
+| **Angelo Ponce** | `feat/fase1-angelo-tema-visual`, `feat/fase2-angelo-editar-perfil`, `feat/fase3-angelo-ms-movimientos`, `feat/fase4-angelo-api-externa`, `feat/fase5-angelo-tests-docs` | Paleta corporativa BexAI (`Color.kt`, `Theme.kt`, `dynamicColor=false`), `SplashScreen` EFT, `EditarPerfilScreen` + `EditarPerfilViewModel`, Microservicio `ms-movimientos` (`8083`), consumo de API externa `mindicador.cl` (`ExternalCurrencyApiService`), `DashboardViewModelTest`, `ReposicionViewModelTest` y documentación EFT. |
 
 ---
 
@@ -97,16 +146,17 @@ MultiTienda/
     ├── MainActivity.kt                    # Actividad única contenedora
     ├── data/
     │   ├── local/                         # Room v3: AppDatabase, ProductoDAO, MovimientoDAO, UsuarioDAO
-    │   ├── remote/                        # RetrofitClient (auto Emulador/USB), UsuarioApiService
+    │   ├── remote/                        # RetrofitClient (auto Emulador/USB), UsuarioApiService, ExternalCurrencyApiService
     │   └── repository/                    # ProductoRepository, MovimientoRepository, UsuarioRepository, TiendaRepository
     ├── modelo/                            # PerfilAcceso (POO), Producto, Movimiento, Usuario, ProductoFormModel
     ├── viewmodel/                         # Login, RecuperarPassword, EditarPerfil, Producto, Ajuste, Dashboard, Historial, Reposicion
     ├── util/                              # HapticFeedbackHelper
-    └── ui/
-        ├── components/                    # BotonAccion, CustomTextField, ProductoCard, ProductoFormulario
-        ├── navigation/                    # AppRoutes, AppNavigation, InventarioNavigation
-        ├── theme/                         # Color (Paleta BexAI), Theme (dynamicColor=false), Type
-        └── screens/                       # auth/, home/, operador/, scanner/, inventario/, gerencial/
+    ├── ui/
+    │   ├── components/                    # BotonAccion, CustomTextField, ProductoCard, ProductoFormulario
+    │   ├── navigation/                    # AppRoutes, AppNavigation, InventarioNavigation
+    │   ├── theme/                         # Color (Paleta BexAI), Theme (dynamicColor=false), Type
+    │   └── screens/                       # auth/, home/, operador/, scanner/, inventario/, gerencial/
+    └── test/                              # DashboardViewModelTest, ReposicionViewModelTest (JUnit 4)
 ```
 
 ---

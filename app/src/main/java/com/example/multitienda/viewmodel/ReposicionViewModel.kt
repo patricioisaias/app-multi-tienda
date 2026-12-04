@@ -49,29 +49,24 @@ class ReposicionViewModel(application: Application) : AndroidViewModel(applicati
 
     fun confirmarReposicion(tienda: String, onExito: () -> Unit) {
         val prod = _estado.value.producto ?: return
-        val cant = _estado.value.cantidad.toIntOrNull()
-        if (cant == null || cant <= 0) {
-            _estado.update { it.copy(errorCantidad = "Ingrese una cantidad válida mayor a 0") }
+        val errorCantidad = validarCantidad(_estado.value.cantidad)
+        if (errorCantidad != null) {
+            _estado.update { it.copy(errorCantidad = errorCantidad) }
             return
         }
+        val cant = _estado.value.cantidad.trim().toInt()
 
         _estado.update { it.copy(cargando = true) }
         viewModelScope.launch {
             try {
-                // Registrar movimiento de reposición
-                movimientoRepo.registrar(
-                    Movimiento(
-                        codigoBarras = prod.codigoBarras,
-                        tipo = "Entrada / Reposición",
-                        cantidad = cant,
-                        motivo = _estado.value.motivo.trim(),
-                        tienda = tienda.ifBlank { "Bodega Pudahuel (Central)" },
-                        fechaMillis = System.currentTimeMillis()
-                    )
+                ejecutarReposicion(
+                    producto = prod,
+                    cantidad = cant,
+                    motivo = _estado.value.motivo,
+                    tienda = tienda,
+                    productoRepo = productoRepo,
+                    movimientoRepo = movimientoRepo
                 )
-                // Actualizar stock del producto
-                val nuevoStock = prod.stock + cant
-                productoRepo.actualizarStock(prod.id, nuevoStock)
 
                 _estado.update { it.copy(cargando = false, confirmada = true) }
                 onExito()
@@ -83,5 +78,43 @@ class ReposicionViewModel(application: Application) : AndroidViewModel(applicati
 
     fun resetEstado() {
         _estado.update { it.copy(confirmada = false, cargando = false, errorCantidad = null) }
+    }
+
+    companion object {
+        const val TIENDA_DEFECTO = "Bodega Pudahuel (Central)"
+        const val TIPO_MOVIMIENTO_REPOSICION = "Entrada / Reposición"
+
+        fun validarCantidad(cantidadTexto: String): String? {
+            val cant = cantidadTexto.trim().toIntOrNull()
+            return if (cant == null || cant <= 0) {
+                "Ingrese una cantidad válida mayor a 0"
+            } else {
+                null
+            }
+        }
+
+        suspend fun ejecutarReposicion(
+            producto: Producto,
+            cantidad: Int,
+            motivo: String,
+            tienda: String,
+            productoRepo: ProductoRepository,
+            movimientoRepo: MovimientoRepository,
+            fechaMillis: Long = System.currentTimeMillis()
+        ): Int {
+            movimientoRepo.registrar(
+                Movimiento(
+                    codigoBarras = producto.codigoBarras,
+                    tipo = TIPO_MOVIMIENTO_REPOSICION,
+                    cantidad = cantidad,
+                    motivo = motivo.trim(),
+                    tienda = tienda.ifBlank { TIENDA_DEFECTO },
+                    fechaMillis = fechaMillis
+                )
+            )
+            val nuevoStock = producto.stock + cantidad
+            productoRepo.actualizarStock(producto.id, nuevoStock)
+            return nuevoStock
+        }
     }
 }
