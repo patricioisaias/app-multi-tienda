@@ -29,9 +29,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.multitienda.data.remote.CurrencyExchangeProvider
 import com.example.multitienda.modelo.PerfilAcceso
 import com.example.multitienda.ui.components.BotonAccion
 import com.example.multitienda.viewmodel.ProductoViewModel
+import java.util.Locale
 
 @Composable
 fun DetalleProductoScreen(
@@ -44,10 +46,15 @@ fun DetalleProductoScreen(
     onVolver: () -> Unit = {}
 ) {
     val producto by viewModel.detalle.collectAsState()
+    val dolarState by CurrencyExchangeProvider.estado.collectAsState()
     val perfil = PerfilAcceso.desdeRol(rol)
 
     LaunchedEffect(productoId) {
         viewModel.cargarDetalle(productoId)
+    }
+
+    LaunchedEffect(Unit) {
+        CurrencyExchangeProvider.cargarDolar()
     }
 
     Column(
@@ -94,7 +101,22 @@ fun DetalleProductoScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     FilaDato("Código de barras", productoActual.codigoBarras)
-                    FilaDato("Precio", "$${productoActual.precio}")
+                    FilaDato("Precio (CLP)", CurrencyExchangeProvider.formatearClp(productoActual.precio))
+                    val precioUsd = CurrencyExchangeProvider.convertirClpAUsd(
+                        montoClp = productoActual.precio,
+                        valorDolar = dolarState.valorDolar
+                    )
+                    val valorStockUsd = CurrencyExchangeProvider.convertirClpAUsd(
+                        montoClp = productoActual.precio * productoActual.stock,
+                        valorDolar = dolarState.valorDolar
+                    )
+                    FilaDato("Precio en USD", CurrencyExchangeProvider.formatearUsd(precioUsd))
+                    FilaDato("Valorización stock (USD)", CurrencyExchangeProvider.formatearUsd(valorStockUsd))
+                    Text(
+                        text = "Tipo de cambio: $${String.format(Locale.US, "%,.2f", dolarState.valorDolar)} CLP (${dolarState.mensajeEstado})",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
