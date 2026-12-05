@@ -29,8 +29,9 @@ import org.robolectric.annotation.GraphicsMode
  * Suite 4 (adaptada del DOCX 3): prueba de interfaz con Compose UI + Robolectric.
  *
  * Se ejecuta en la JVM sin emulador y valida el contrato visual/funcional de
- * [ProductoFormulario]: render de valores, mensajes de error, callbacks de
- * edición, bloqueo durante el guardado y acciones de escanear, guardar y volver.
+ * [ProductoFormulario]. Cada test agrupa escenarios relacionados usando estado
+ * mutable para conservar todas las aserciones: render, errores, callbacks,
+ * bloqueo durante el guardado y acciones de escanear, guardar y volver.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
@@ -40,40 +41,10 @@ class ProductoFormularioComposeTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    private fun mostrarFormulario(
-        form: ProductoFormModel = ProductoFormModel(),
-        onCodigoBarrasChange: (String) -> Unit = {},
-        onNombreChange: (String) -> Unit = {},
-        onCategoriaChange: (String) -> Unit = {},
-        onPrecioChange: (String) -> Unit = {},
-        onStockChange: (String) -> Unit = {},
-        onStockMinimoChange: (String) -> Unit = {},
-        onEscanearCodigo: (() -> Unit)? = null,
-        onGuardar: () -> Unit = {},
-        onVolver: () -> Unit = {}
-    ) {
-        composeRule.setContent {
-            MaterialTheme {
-                ProductoFormulario(
-                    form = form,
-                    onCodigoBarrasChange = onCodigoBarrasChange,
-                    onNombreChange = onNombreChange,
-                    onCategoriaChange = onCategoriaChange,
-                    onPrecioChange = onPrecioChange,
-                    onStockChange = onStockChange,
-                    onStockMinimoChange = onStockMinimoChange,
-                    onEscanearCodigo = onEscanearCodigo,
-                    onGuardar = onGuardar,
-                    onVolver = onVolver
-                )
-            }
-        }
-    }
-
     @Test
-    fun test01_renderizaTituloValoresYAccionesPrincipales() {
-        mostrarFormulario(
-            form = ProductoFormModel(
+    fun renderizaYPropagaCambios() {
+        var form by mutableStateOf(
+            ProductoFormModel(
                 codigoBarras = "7801234567890",
                 nombre = "Leche entera 1L",
                 categoria = "Lácteos",
@@ -82,44 +53,6 @@ class ProductoFormularioComposeTest {
                 stockMinimo = "5"
             )
         )
-
-        composeRule.onNodeWithText("Complete los datos del producto").assertIsDisplayed()
-        composeRule.onNodeWithTag("producto_codigo").assertTextContains("7801234567890")
-        composeRule.onNodeWithTag("producto_nombre").assertTextContains("Leche entera 1L")
-        composeRule.onNodeWithTag("producto_categoria").assertTextContains("Lácteos")
-        composeRule.onNodeWithTag("producto_precio").assertTextContains("1290")
-        composeRule.onNodeWithTag("producto_stock").assertTextContains("20")
-        composeRule.onNodeWithTag("producto_stock_minimo").assertTextContains("5")
-        composeRule.onNodeWithTag("producto_guardar")
-            .performScrollTo()
-            .assertIsDisplayed()
-            .assertIsEnabled()
-        composeRule.onNodeWithTag("producto_volver")
-            .performScrollTo()
-            .assertIsDisplayed()
-            .assertIsEnabled()
-    }
-
-    @Test
-    fun test02_muestraMensajesDeErrorDelModelo() {
-        mostrarFormulario(
-            form = ProductoFormModel(
-                errorCodigoBarras = "El código es obligatorio",
-                errorNombre = "Mínimo 3 caracteres",
-                errorPrecio = "Precio inválido",
-                errorStock = "Stock inválido"
-            )
-        )
-
-        composeRule.onNodeWithText("El código es obligatorio").assertExists()
-        composeRule.onNodeWithText("Mínimo 3 caracteres").assertExists()
-        composeRule.onNodeWithText("Precio inválido").assertExists()
-        composeRule.onNodeWithText("Stock inválido").assertExists()
-    }
-
-    @Test
-    fun test03_propagaLosCambiosDeCadaCampoAlViewModel() {
-        var form by mutableStateOf(ProductoFormModel())
         composeRule.setContent {
             MaterialTheme {
                 ProductoFormulario(
@@ -136,6 +69,24 @@ class ProductoFormularioComposeTest {
             }
         }
 
+        // Escenario: renderiza título, valores iniciales y acciones principales.
+        composeRule.onNodeWithText("Complete los datos del producto").assertIsDisplayed()
+        composeRule.onNodeWithTag("producto_codigo").assertTextContains("7801234567890")
+        composeRule.onNodeWithTag("producto_nombre").assertTextContains("Leche entera 1L")
+        composeRule.onNodeWithTag("producto_categoria").assertTextContains("Lácteos")
+        composeRule.onNodeWithTag("producto_precio").assertTextContains("1290")
+        composeRule.onNodeWithTag("producto_stock").assertTextContains("20")
+        composeRule.onNodeWithTag("producto_stock_minimo").assertTextContains("5")
+        composeRule.onNodeWithTag("producto_guardar")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertIsEnabled()
+        composeRule.onNodeWithTag("producto_volver")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertIsEnabled()
+
+        // Escenario: cada campo propaga su cambio al estado del ViewModel.
         composeRule.onNodeWithTag("producto_codigo").performTextReplacement("780999")
         composeRule.onNodeWithTag("producto_nombre").performTextReplacement("Arroz")
         composeRule.onNodeWithTag("producto_categoria").performTextReplacement("Abarrotes")
@@ -152,39 +103,80 @@ class ProductoFormularioComposeTest {
     }
 
     @Test
-    fun test04_duranteElGuardado_deshabilitaElBotonYAnunciaProcesando() {
-        mostrarFormulario(form = ProductoFormModel(guardando = true))
+    fun erroresYEstadoDeCarga() {
+        var form by mutableStateOf(
+            ProductoFormModel(
+                errorCodigoBarras = "El código es obligatorio",
+                errorNombre = "Mínimo 3 caracteres",
+                errorPrecio = "Precio inválido",
+                errorStock = "Stock inválido"
+            )
+        )
+        composeRule.setContent {
+            MaterialTheme {
+                ProductoFormulario(
+                    form = form,
+                    onCodigoBarrasChange = { form = form.copy(codigoBarras = it) },
+                    onNombreChange = { form = form.copy(nombre = it) },
+                    onCategoriaChange = { form = form.copy(categoria = it) },
+                    onPrecioChange = { form = form.copy(precio = it) },
+                    onStockChange = { form = form.copy(stock = it) },
+                    onStockMinimoChange = { form = form.copy(stockMinimo = it) },
+                    onGuardar = {},
+                    onVolver = {}
+                )
+            }
+        }
 
-        composeRule.onNodeWithTag("producto_guardar").assertIsNotEnabled()
+        // Escenario: muestra los mensajes de error del modelo.
+        composeRule.onNodeWithText("El código es obligatorio").assertExists()
+        composeRule.onNodeWithText("Mínimo 3 caracteres").assertExists()
+        composeRule.onNodeWithText("Precio inválido").assertExists()
+        composeRule.onNodeWithText("Stock inválido").assertExists()
+
+        // Escenario: durante el guardado deshabilita el botón y anuncia el proceso.
+        form = ProductoFormModel(guardando = true)
+
+        composeRule.onNodeWithTag("producto_guardar")
+            .performScrollTo()
+            .assertIsNotEnabled()
         composeRule.onNodeWithText("Procesando...").assertExists()
     }
 
     @Test
-    fun test05_botonEscanear_soloApareceCuandoHayCallbackYSePuedePulsar() {
+    fun accionesEscaneoGuardarYVolver() {
+        var escanear by mutableStateOf<(() -> Unit)?>(null)
         var escaneos = 0
-        mostrarFormulario(onEscanearCodigo = { escaneos++ })
+        var guardados = 0
+        var vueltas = 0
 
+        composeRule.setContent {
+            MaterialTheme {
+                ProductoFormulario(
+                    form = ProductoFormModel(),
+                    onCodigoBarrasChange = {},
+                    onNombreChange = {},
+                    onCategoriaChange = {},
+                    onPrecioChange = {},
+                    onStockChange = {},
+                    onStockMinimoChange = {},
+                    onEscanearCodigo = escanear,
+                    onGuardar = { guardados++ },
+                    onVolver = { vueltas++ }
+                )
+            }
+        }
+
+        // Escenario: sin callback de escaneo, el botón no existe.
+        composeRule.onNodeWithTag("producto_escanear").assertDoesNotExist()
+
+        // Escenario: con callback, el botón aparece y se puede pulsar.
+        escanear = { escaneos++ }
         composeRule.onNodeWithTag("producto_escanear").assertIsDisplayed().performClick()
 
         assertEquals(1, escaneos)
-    }
 
-    @Test
-    fun test06_sinCallbackDeEscaneo_ocultaElBoton() {
-        mostrarFormulario(onEscanearCodigo = null)
-
-        composeRule.onNodeWithTag("producto_escanear").assertDoesNotExist()
-    }
-
-    @Test
-    fun test07_guardarYVolver_invocanSusCallbacksUnaVez() {
-        var guardados = 0
-        var vueltas = 0
-        mostrarFormulario(
-            onGuardar = { guardados++ },
-            onVolver = { vueltas++ }
-        )
-
+        // Escenario: guardar y volver invocan sus callbacks una vez.
         composeRule.onNodeWithTag("producto_guardar").performScrollTo().performClick()
         composeRule.onNodeWithTag("producto_volver").performScrollTo().performClick()
 

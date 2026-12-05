@@ -19,15 +19,16 @@ import org.junit.Test
 /**
  * Suite 1 (adaptada del DOCX 4): pruebas de lógica pura con JUnit 4.
  *
- * No usa Android, MockK ni coroutines. Verifica reglas de negocio que pueden
- * ejecutarse en la JVM sin emulador: perfiles polimórficos, métricas del
- * dashboard, conversión de moneda, validación de reposición y estado del
- * formulario de producto.
+ * No usa Android, MockK ni coroutines. Cada uno de los 3 tests agrupa varios
+ * escenarios de negocio relacionados y conserva todas las aserciones originales:
+ * perfiles polimórficos, métricas del dashboard, conversión de moneda,
+ * validación de reposición y estado del formulario de producto.
  */
 class LogicaJunitTest {
 
     @Test
-    fun test01_perfiles_resuelvenLosCuatroRolesYFallbackSeguro() {
+    fun perfiles_polimorfismoFallbackYPermisos() {
+        // Escenario: resolución de los 4 roles y permisos diferenciados.
         val operador = PerfilAcceso.desdeRol("Operador")
         val bodega = PerfilAcceso.desdeRol("Encargado de Bodega")
         val auditor = PerfilAcceso.desdeRol("Auditor de Calidad")
@@ -43,17 +44,33 @@ class LogicaJunitTest {
         assertTrue(auditor.puedeVerHistorialMovimientos())
         assertTrue(gerencial.puedeAdministrarTiendas())
         assertTrue(gerencial.operaEnRedGlobal())
-    }
 
-    @Test
-    fun test02_perfiles_conRolNuloVacioODesconocido_caenEnOperador() {
+        // Escenario: rol nulo, vacío o desconocido cae en Operador.
         assertTrue(PerfilAcceso.desdeRol(null) is PerfilOperador)
         assertTrue(PerfilAcceso.desdeRol("   ") is PerfilOperador)
         assertTrue(PerfilAcceso.desdeRol("Rol inexistente") is PerfilOperador)
+
+        // Escenario: menú, responsabilidad y permisos propios de cada perfil.
+        val perfiles = PerfilAcceso.obtenerTodosLosPerfiles()
+
+        assertEquals(4, perfiles.size)
+        perfiles.forEach { perfil ->
+            assertTrue(perfil.obtenerTituloSeccionMenu().isNotBlank())
+            assertTrue(perfil.obtenerDescripcionResponsabilidad().isNotBlank())
+            assertTrue(perfil.obtenerPermisosHabilitados().isNotEmpty())
+        }
+
+        assertTrue(PerfilOperador().puedeRegistrarConteoFisico())
+        assertTrue(PerfilBodega().puedeRegistrarConteoFisico())
+        assertTrue(PerfilAuditor().puedeExportarReportes())
+        assertTrue(PerfilGerencial().puedeExportarReportes())
+        assertFalse(PerfilOperador().puedeAdministrarTiendas())
+        assertFalse(PerfilBodega().puedeVerHistorialMovimientos())
     }
 
     @Test
-    fun test03_dashboard_calculaSkusUnidadesQuiebresYValorizacion() {
+    fun dashboard_metricasConDatosYCatalogoVacio() {
+        // Escenario: KPIs con productos normales y uno bajo el stock mínimo.
         val productos = listOf(
             Producto(
                 id = 1,
@@ -80,38 +97,33 @@ class LogicaJunitTest {
         assertEquals(1, metricas.totalQuiebres)
         assertEquals(50.0f, metricas.porcentajeQuiebre, 0.1f)
         assertEquals(26000.0, metricas.valorizacionTotalClp, 0.01)
+
+        // Escenario: catálogo vacío devuelve métricas en cero.
+        val metricasVacias = DashboardViewModel.calcularMetricas(emptyList())
+
+        assertEquals(0, metricasVacias.totalSkus)
+        assertEquals(0, metricasVacias.totalUnidades)
+        assertEquals(0, metricasVacias.totalQuiebres)
+        assertEquals(0.0f, metricasVacias.porcentajeQuiebre, 0.0f)
+        assertEquals(0.0, metricasVacias.valorizacionTotalClp, 0.0)
     }
 
     @Test
-    fun test04_dashboard_conCatalogoVacio_devuelveMetricasEnCero() {
-        val metricas = DashboardViewModel.calcularMetricas(emptyList())
-
-        assertEquals(0, metricas.totalSkus)
-        assertEquals(0, metricas.totalUnidades)
-        assertEquals(0, metricas.totalQuiebres)
-        assertEquals(0.0f, metricas.porcentajeQuiebre, 0.0f)
-        assertEquals(0.0, metricas.valorizacionTotalClp, 0.0)
-    }
-
-    @Test
-    fun test05_apiExterna_convierteClpAUsdConDolarObservado() {
+    fun modelos_monedaReposicionYFormulario() {
+        // Escenario: conversión CLP -> USD con dólar observado.
         val resultadoUsd = CurrencyExchangeProvider.convertirClpAUsd(
             montoClp = 95000.0,
             valorDolar = 950.0
         )
 
         assertEquals(100.0, resultadoUsd, 0.01)
-    }
 
-    @Test
-    fun test06_apiExterna_conMontosInvalidos_devuelveCero() {
+        // Escenario: montos inválidos devuelven cero.
         assertEquals(0.0, CurrencyExchangeProvider.convertirClpAUsd(0.0, 950.0), 0.0)
         assertEquals(0.0, CurrencyExchangeProvider.convertirClpAUsd(95000.0, 0.0), 0.0)
         assertEquals(0.0, CurrencyExchangeProvider.convertirClpAUsd(-10.0, 950.0), 0.0)
-    }
 
-    @Test
-    fun test07_reposicion_validaSoloCantidadesEnterasMayoresACero() {
+        // Escenario: reposición solo acepta enteros mayores a cero.
         assertNull(ReposicionViewModel.validarCantidad("15"))
         assertNull(ReposicionViewModel.validarCantidad(" 1 "))
 
@@ -131,29 +143,8 @@ class LogicaJunitTest {
             "Ingrese una cantidad válida mayor a 0",
             ReposicionViewModel.validarCantidad("")
         )
-    }
 
-    @Test
-    fun test09_perfiles_exponenMenuResponsabilidadYPermisosPropios() {
-        val perfiles = PerfilAcceso.obtenerTodosLosPerfiles()
-
-        assertEquals(4, perfiles.size)
-        perfiles.forEach { perfil ->
-            assertTrue(perfil.obtenerTituloSeccionMenu().isNotBlank())
-            assertTrue(perfil.obtenerDescripcionResponsabilidad().isNotBlank())
-            assertTrue(perfil.obtenerPermisosHabilitados().isNotEmpty())
-        }
-
-        assertTrue(PerfilOperador().puedeRegistrarConteoFisico())
-        assertTrue(PerfilBodega().puedeRegistrarConteoFisico())
-        assertTrue(PerfilAuditor().puedeExportarReportes())
-        assertTrue(PerfilGerencial().puedeExportarReportes())
-        assertFalse(PerfilOperador().puedeAdministrarTiendas())
-        assertFalse(PerfilBodega().puedeVerHistorialMovimientos())
-    }
-
-    @Test
-    fun test10_productoFormModel_detectaModoEdicionSegunId() {
+        // Escenario: el formulario detecta modo edición según el id.
         assertFalse(ProductoFormModel().esEdicion)
         assertTrue(ProductoFormModel(id = 12).esEdicion)
     }

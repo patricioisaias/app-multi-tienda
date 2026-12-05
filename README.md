@@ -91,18 +91,19 @@ La guía paso a paso, verificación de endpoints y solución de problemas está 
 
 ---
 
-## Pruebas Unitarias y Cobertura (`IE 3.2.1` — 68 Tests, ≥ 80%)
+## Pruebas Unitarias y Cobertura (`IE 3.2.1` — 12 Tests, ≥ 80%)
 
-La app cuenta con **68 pruebas automatizadas** organizadas en **4 suites**, cada
-una adaptada de las técnicas de los ejemplos entregados:
+La app cuenta con **12 pruebas automatizadas** organizadas en **4 suites** (3 tests
+por suite), cada una adaptada de las técnicas de los ejemplos entregados. Cada
+test agrupa varios escenarios relacionados y conserva todas las aserciones:
 
 | Suite | Tests | Enfoque |
 | :--- | :---: | :--- |
-| [`LogicaJunitTest.kt`](app/src/test/java/com/example/multitienda/LogicaJunitTest.kt) | 9 | Lógica pura con JUnit 4: polimorfismo de `PerfilAcceso`, métricas del dashboard, conversión CLP→USD, validación de reposición y `ProductoFormModel`. |
-| [`AutenticacionMockkTest.kt`](app/src/test/java/com/example/multitienda/AutenticacionMockkTest.kt) | 12 | Login y registro con JUnit 4 + MockK + Coroutines Test, repositorio simulado y validación de estados de UI. |
-| [`InventarioCoberturaTest.kt`](app/src/test/java/com/example/multitienda/InventarioCoberturaTest.kt) | 40 | Catálogo, ajustes, reposición, historial, perfil, tiendas, API externa y repositorios Offline-First. Es la suite que alimenta JaCoCo. |
-| [`ProductoFormularioComposeTest.kt`](app/src/test/java/com/example/multitienda/ProductoFormularioComposeTest.kt) | 7 | Prueba de UI Compose con Robolectric: render, errores, callbacks, estado de carga y acciones. |
-| **Total** | **68** | **100% aprobadas** |
+| [`LogicaJunitTest.kt`](app/src/test/java/com/example/multitienda/LogicaJunitTest.kt) | 3 | Lógica pura con JUnit 4: polimorfismo de `PerfilAcceso`, métricas del dashboard, conversión CLP→USD, validación de reposición y `ProductoFormModel` (agrupa 9 escenarios). |
+| [`AutenticacionMockkTest.kt`](app/src/test/java/com/example/multitienda/AutenticacionMockkTest.kt) | 3 | Login y registro con JUnit 4 + MockK + Coroutines Test, repositorio simulado y validación de estados de UI (agrupa 12 escenarios). |
+| [`InventarioCoberturaTest.kt`](app/src/test/java/com/example/multitienda/InventarioCoberturaTest.kt) | 3 | Catálogo, ajustes, reposición, historial, perfil, tiendas, API externa y repositorios Offline-First (agrupa 40 escenarios). Es la suite que alimenta JaCoCo. |
+| [`ProductoFormularioComposeTest.kt`](app/src/test/java/com/example/multitienda/ProductoFormularioComposeTest.kt) | 3 | Prueba de UI Compose con Robolectric: render, errores, callbacks, estado de carga y acciones (agrupa 7 escenarios). |
+| **Total** | **12** | **100% aprobadas** |
 
 **Cobertura JaCoCo del núcleo evaluado** (`ViewModel`, `Repository`,
 `PerfilAcceso`, `ProductoFormModel` y `CurrencyExchangeProvider`):
@@ -113,7 +114,7 @@ una adaptada de las técnicas de los ejemplos entregados:
 * **Ramas:** `71,02%` *(la rúbrica exige ≥ 80% de lógica; se valida con instrucciones y líneas)*
 
 ```powershell
-# Ejecutar las 68 pruebas de la app Android
+# Ejecutar las 12 pruebas de la app Android
 .\gradlew.bat :app:testDebugUnitTest
 
 # Generar reporte HTML/XML de JaCoCo

@@ -44,7 +44,7 @@
 | **Retrofit 2 + Gson + OkHttp** | `2.11.0` / `4.12.0` | Cliente HTTP que conecta la app con nuestros 3 microservicios y con la API pública `mindicador.cl`, traduciendo JSON a objetos Kotlin automáticamente. |
 | **CameraX + Google ML Kit** | `1.4.0` / `17.3.0` | **Recurso Nativo 1:** Abre la cámara trasera, controla el flash/linterna y lee códigos de barras (`EAN-13`, `CODE-128`, `QR`) en tiempo real. |
 | **Vibrator / VibratorManager** | Android API 24+ | **Recurso Nativo 2:** Genera vibración corta al escanear con éxito y doble pulso de alerta ante errores o quiebres de stock. |
-| **JUnit 4 + MockK + Robolectric + JaCoCo** | `4.13.2` / `1.13.13` / `4.17` | Permite ejecutar nuestras **68 pruebas** rápidas en JVM sin emulador: lógica pura, ViewModel/Repository con `mockk()`, corrutinas con `runTest` y UI Compose con Robolectric. JaCoCo mide la cobertura de la lógica. |
+| **JUnit 4 + MockK + Robolectric + JaCoCo** | `4.13.2` / `1.13.13` / `4.17` | Permite ejecutar nuestras **12 pruebas** rápidas en JVM sin emulador: lógica pura, ViewModel/Repository con `mockk()`, corrutinas con `runTest` y UI Compose con Robolectric. Cada test agrupa varios escenarios para mantener la cobertura de la lógica. |
 
 ### B. Backend Propio (Microservicios)
 
@@ -160,7 +160,7 @@ MultiTienda/
 │       │               ├── operador/           # FormularioAjuste, ResumenMovimiento
 │       │               ├── inventario/         # Catalogo, Crear, Editar, Detalle, Eliminar, Conteo, Diferencias, Historial
 │       │               └── gerencial/          # Dashboard, AlertasQuiebre, DeclararReposicion, AdminTiendas, ExportarReportes
-│       └── test/java/com/example/multitienda/  # 68 pruebas en 4 suites
+│       └── test/java/com/example/multitienda/  # 12 pruebas en 4 suites (3 por suite)
 │           ├── util/MainDispatcherRule.kt      # Regla para testear corrutinas en JVM
 │           ├── LogicaJunitTest.kt              # Lógica pura con JUnit
 │           ├── AutenticacionMockkTest.kt       # Login/registro con MockK
@@ -228,15 +228,15 @@ MultiTienda/
 * **Ícono Corporativo (`res/drawable/ic_launcher_background.xml` y `ic_launcher_foreground.xml`):** Ícono adaptativo vectorial con degradado BexAI y cubo isométrico de inventario dentro de un visor de escáner.
 * **Exportación CSV Real (`ExportarReportesScreen.kt`):** Lee los registros reales desde Room (`Consolidado Global`, `Quiebres de Stock` o `Auditoría de Movimientos`), genera un archivo `.csv` con BOM UTF-8 (delimitador `;` para Excel o `,` estándar), lo guarda en almacenamiento local, muestra una **vista previa** en pantalla y permite enviarlo por WhatsApp/Gmail/Drive usando `Intent.ACTION_SEND`.
 
-### 5.8 Las 68 Pruebas Automatizadas (`app/src/test/...`)
-Todas siguen el patrón **AAA** (*Arrange – Act – Assert*) y corren con `.\gradlew.bat :app:testDebugUnitTest`:
+### 5.8 Las 12 Pruebas Automatizadas (`app/src/test/...`)
+Todas siguen el patrón **AAA** (*Arrange – Act – Assert*) y corren con `.\gradlew.bat :app:testDebugUnitTest`. Cada suite tiene **3 tests** y cada test agrupa varios escenarios con todas sus aserciones:
 
 | Suite | Tests | Qué comprueba |
 | :--- | :---: | :--- |
-| `LogicaJunitTest` | 9 | Polimorfismo de `PerfilAcceso`, métricas del dashboard, conversión CLP→USD, validación de reposición y `ProductoFormModel`, sin Android ni mocks. |
-| `AutenticacionMockkTest` | 12 | Login y registro: correo/clave inválidos, usuario no registrado, clave incorrecta, éxito, perfiles rápidos y limpieza de estado. |
-| `InventarioCoberturaTest` | 40 | Catálogo, ajustes, reposición, historial, edición de perfil, tiendas, API externa y repositorios Offline-First con MockK. |
-| `ProductoFormularioComposeTest` | 7 | Render de `ProductoFormulario`, errores, callbacks, bloqueo al guardar, botón escanear, guardar y volver con Robolectric. |
+| `LogicaJunitTest` | 3 | Polimorfismo de `PerfilAcceso`, métricas del dashboard, conversión CLP→USD, validación de reposición y `ProductoFormModel`, sin Android ni mocks (9 escenarios). |
+| `AutenticacionMockkTest` | 3 | Login y registro: correo/clave inválidos, usuario no registrado, clave incorrecta, éxito, perfiles rápidos y limpieza de estado (12 escenarios). |
+| `InventarioCoberturaTest` | 3 | Catálogo, ajustes, reposición, historial, edición de perfil, tiendas, API externa y repositorios Offline-First con MockK (40 escenarios). |
+| `ProductoFormularioComposeTest` | 3 | Render de `ProductoFormulario`, errores, callbacks, bloqueo al guardar, botón escanear, guardar y volver con Robolectric (7 escenarios). |
 
 **Cobertura JaCoCo:** `88,73%` de instrucciones y `94,48%` de líneas sobre
 ViewModel/Repository/`PerfilAcceso`/`ProductoFormModel`/`CurrencyExchangeProvider`.
@@ -298,7 +298,7 @@ El umbral del 80% se valida con `.\gradlew.bat :app:jacocoTestCoverageVerificati
 8. **¿Qué recursos nativos ocupa la app?**  
    *Cámara trasera con flash/linterna (CameraX + ML Kit) en `ScannerScreen.kt` y motor háptico de vibración en `HapticFeedbackHelper.kt`.*
 9. **¿Cómo prueban la lógica sin depender de Android ni del servidor?**  
-   *Con 68 pruebas automatizadas: JUnit puro para reglas, MockK para simular repositorios, `runTest`/`MainDispatcherRule` para corrutinas, JaCoCo para medir cobertura y Robolectric para probar Compose en la JVM.*
+   *Con 12 pruebas automatizadas (3 por suite, cada una agrupando escenarios): JUnit puro para reglas, MockK para simular repositorios, `runTest`/`MainDispatcherRule` para corrutinas, JaCoCo para medir cobertura y Robolectric para probar Compose en la JVM.*
 10. **¿Cómo verificaron que el APK está realmente firmado?**  
     *Generamos `app/keystore/multitienda-release.jks`, configuramos `signingConfigs.release` en `app/build.gradle.kts`, compilamos con `assembleRelease` y validamos la firma v2 con `apksigner verify --print-certs`.*
 11. **¿Cómo se despliega el backend en la nube?**  
@@ -312,7 +312,7 @@ El umbral del 80% se valida con `.\gradlew.bat :app:jacocoTestCoverageVerificati
 # 1. Levantar los 3 microservicios + configurar adb reverse USB automáticamente
 .\backend-microservicios\iniciar-microservicios.bat
 
-# 2. Correr las 68 pruebas unitarias de la app Android
+# 2. Correr las 12 pruebas unitarias de la app Android
 $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
 .\gradlew.bat :app:testDebugUnitTest
 .\gradlew.bat :app:jacocoTestCoverageVerification

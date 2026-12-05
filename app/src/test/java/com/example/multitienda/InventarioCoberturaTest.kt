@@ -45,6 +45,7 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -64,6 +65,9 @@ import retrofit2.Response
  * Cubre la lógica de inventario, ajustes, reposición, autenticación y la
  * sincronización Offline-First de los repositorios. Es la suite que alimenta
  * el reporte de cobertura de ViewModel/Repository exigido por la rúbrica.
+ *
+ * Se organiza en 3 tests que agrupan 40 escenarios completos; cada escenario
+ * conserva sus aserciones originales, por lo que JaCoCo ejecuta el mismo código.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class InventarioCoberturaTest {
@@ -72,11 +76,68 @@ class InventarioCoberturaTest {
     val mainDispatcherRule = MainDispatcherRule()
 
     // =========================================================================
-    // Catálogo de productos
+    // Casos consolidados: cada helper conserva un escenario completo y sus
+    // aserciones originales, de modo que JaCoCo sigue ejecutando el mismo codigo.
     // =========================================================================
 
     @Test
-    fun test01_crearProducto_conCamposInvalidos_marcaErroresYNoGuarda() = runTest {
+    fun productosInventarioYAjustes() = runTest {
+        escenario01_crearProducto_conCamposInvalidos_marcaErroresYNoGuarda()
+        escenario02_crearProducto_conCodigoDuplicado_bloqueaElAlta()
+        escenario03_crearProducto_valido_persisteYRegistraEntradaDeInventario()
+        escenario04_ajusteSalida_conCantidadMayorAlStock_reportaStockInsuficiente()
+        escenario05_ajusteEntrada_valido_actualizaStockYRegistraMovimiento()
+        escenario06_ajusteConteo_permiteCeroYCalculaDiferenciaNegativa()
+        escenario07_ajuste_conProductoInexistenteYConTipoInvalido_reportaError()
+        escenario08_reposicion_sumaStockYRegistraMovimientoDeAuditoria()
+        escenario11_productoRepository_sincronizaAltasYActualizacionesDesdeLaApi()
+        escenario12_productoRepository_siLaApiFalla_mantieneElProductoLocal()
+        escenario21_historial_filtraMovimientosPorCodigoOTipo()
+        escenario30_productoViewModel_cargaEdicionDetalleYRegistraConteo()
+        escenario31_productoViewModel_conteoInvalidoEliminaYSincroniza()
+        escenario32_ajuste_rechazaCantidadesInvalidasYCapturaExcepcion()
+        escenario34_productoRepository_operacionesCrudYBusqueda()
+        escenario35_productoRepository_insertaYResuelveConflicto409()
+        escenario36_productoRepository_sembrarYErroresDeSincronizacion()
+    }
+
+    @Test
+    fun usuariosPerfilesTiendasYClaves() = runTest {
+        escenario09_recuperarPassword_conCorreoRegistrado_actualizaClave()
+        escenario10_tiendas_impideDesactivarLaUltimaSucursalActiva()
+        escenario13_usuarioRepository_loginRemotoExitoso_sincronizaEnRoom()
+        escenario14_usuarioRepository_con401YUsuarioLocalIncorrecto_reportaPasswordIncorrecta()
+        escenario15_usuarioRepository_sinRed_usaElRespaldoLocal()
+        escenario22_editarPerfil_validaciones_noPersistenCambiosInvalidos()
+        escenario23_editarPerfil_cambioValido_persisteYNotifica()
+        escenario24_editarPerfil_sinPassword_yConErrorDeRed_igualCompletaLaSesion()
+        escenario27_tiendas_sincronizaDesdeApiYUsaFallbackLocal()
+        escenario28_tiendas_cambiaEstadoRemotoYResuelveTiendaActiva()
+        escenario29_tiendas_siFallaLaApiMantieneElCambioLocal()
+        escenario33_recuperarPassword_validaCamposYUsuarioInexistente()
+        escenario37_usuarioRepository_obtenerPorEmailLocalYRemoto()
+        escenario38_usuarioRepository_registrarYActualizarPassword()
+        escenario39_usuarioRepository_actualizarPerfilYSembrarUsuarios()
+        escenario40_usuarioRepository_autenticar401SinUsuarioYOfflineIncorrecto()
+    }
+
+    @Test
+    fun dashboardReposicionMovimientosYApiExterna() = runTest {
+        escenario16_movimientoRepository_siLaApiFalla_igualGuardaEnRoom()
+        escenario17_dashboard_instancia_exponeMetricasCriticosYActualizaDolar()
+        escenario18_reposicion_instancia_cargaProductoYConfirmaReposicion()
+        escenario19_reposicion_instancia_conCantidadInvalida_noEjecutaCambios()
+        escenario20_reposicion_instancia_siFallaLaPersistencia_reportaMensaje()
+        escenario25_apiExterna_cargaDolarYReutilizaCache()
+        escenario26_apiExterna_manejaRespuestaVaciaYErrorDeRed()
+    }
+
+
+    // =========================================================================
+    // Catálogo de productos
+    // =========================================================================
+
+    private suspend fun TestScope.escenario01_crearProducto_conCamposInvalidos_marcaErroresYNoGuarda() {
         val app = mockk<Application>(relaxed = true)
         val prodRepo = mockk<ProductoRepository>(relaxed = true)
         val movRepo = mockk<MovimientoRepository>(relaxed = true)
@@ -99,8 +160,7 @@ class InventarioCoberturaTest {
         coVerify(exactly = 0) { prodRepo.insertar(any()) }
     }
 
-    @Test
-    fun test02_crearProducto_conCodigoDuplicado_bloqueaElAlta() = runTest {
+    private suspend fun TestScope.escenario02_crearProducto_conCodigoDuplicado_bloqueaElAlta() {
         val app = mockk<Application>(relaxed = true)
         val prodRepo = mockk<ProductoRepository>(relaxed = true)
         val movRepo = mockk<MovimientoRepository>(relaxed = true)
@@ -128,8 +188,7 @@ class InventarioCoberturaTest {
         coVerify(exactly = 0) { prodRepo.insertar(any()) }
     }
 
-    @Test
-    fun test03_crearProducto_valido_persisteYRegistraEntradaDeInventario() = runTest {
+    private suspend fun TestScope.escenario03_crearProducto_valido_persisteYRegistraEntradaDeInventario() {
         val app = mockk<Application>(relaxed = true)
         val prodRepo = mockk<ProductoRepository>(relaxed = true)
         val movRepo = mockk<MovimientoRepository>(relaxed = true)
@@ -169,8 +228,7 @@ class InventarioCoberturaTest {
     // Ajustes de stock
     // =========================================================================
 
-    @Test
-    fun test04_ajusteSalida_conCantidadMayorAlStock_reportaStockInsuficiente() = runTest {
+    private suspend fun TestScope.escenario04_ajusteSalida_conCantidadMayorAlStock_reportaStockInsuficiente() {
         val app = mockk<Application>(relaxed = true)
         val prodRepo = mockk<ProductoRepository>(relaxed = true)
         val movRepo = mockk<MovimientoRepository>(relaxed = true)
@@ -191,8 +249,7 @@ class InventarioCoberturaTest {
         coVerify(exactly = 0) { prodRepo.actualizarStock(any(), any()) }
     }
 
-    @Test
-    fun test05_ajusteEntrada_valido_actualizaStockYRegistraMovimiento() = runTest {
+    private suspend fun TestScope.escenario05_ajusteEntrada_valido_actualizaStockYRegistraMovimiento() {
         val app = mockk<Application>(relaxed = true)
         val prodRepo = mockk<ProductoRepository>(relaxed = true)
         val movRepo = mockk<MovimientoRepository>(relaxed = true)
@@ -215,8 +272,7 @@ class InventarioCoberturaTest {
         }
     }
 
-    @Test
-    fun test06_ajusteConteo_permiteCeroYCalculaDiferenciaNegativa() = runTest {
+    private suspend fun TestScope.escenario06_ajusteConteo_permiteCeroYCalculaDiferenciaNegativa() {
         val app = mockk<Application>(relaxed = true)
         val prodRepo = mockk<ProductoRepository>(relaxed = true)
         val movRepo = mockk<MovimientoRepository>(relaxed = true)
@@ -239,8 +295,7 @@ class InventarioCoberturaTest {
         }
     }
 
-    @Test
-    fun test07_ajuste_conProductoInexistenteYConTipoInvalido_reportaError() = runTest {
+    private suspend fun TestScope.escenario07_ajuste_conProductoInexistenteYConTipoInvalido_reportaError() {
         val app = mockk<Application>(relaxed = true)
         val prodRepo = mockk<ProductoRepository>(relaxed = true)
         val movRepo = mockk<MovimientoRepository>(relaxed = true)
@@ -271,8 +326,7 @@ class InventarioCoberturaTest {
     // Reposición y recuperación de contraseña
     // =========================================================================
 
-    @Test
-    fun test08_reposicion_sumaStockYRegistraMovimientoDeAuditoria() = runTest {
+    private suspend fun TestScope.escenario08_reposicion_sumaStockYRegistraMovimientoDeAuditoria() {
         val prodRepo = mockk<ProductoRepository>(relaxed = true)
         val movRepo = mockk<MovimientoRepository>(relaxed = true)
         val productoCritico = Producto(
@@ -308,8 +362,7 @@ class InventarioCoberturaTest {
         }
     }
 
-    @Test
-    fun test09_recuperarPassword_conCorreoRegistrado_actualizaClave() = runTest {
+    private suspend fun TestScope.escenario09_recuperarPassword_conCorreoRegistrado_actualizaClave() {
         val app = mockk<Application>(relaxed = true)
         val userRepo = mockk<UsuarioRepository>(relaxed = true)
         coEvery { userRepo.actualizarPassword("test2@bexai.cl", "9876") } returns true
@@ -325,8 +378,7 @@ class InventarioCoberturaTest {
         coVerify(exactly = 1) { userRepo.actualizarPassword("test2@bexai.cl", "9876") }
     }
 
-    @Test
-    fun test10_tiendas_impideDesactivarLaUltimaSucursalActiva() {
+    private fun escenario10_tiendas_impideDesactivarLaUltimaSucursalActiva() {
         val almacenamiento = mutableMapOf<String, Boolean>()
         val context = mockk<Context>(relaxed = true)
         val prefs = mockk<SharedPreferences>(relaxed = true)
@@ -357,8 +409,7 @@ class InventarioCoberturaTest {
     // Repositorios Offline-First (cobertura de la capa de datos)
     // =========================================================================
 
-    @Test
-    fun test11_productoRepository_sincronizaAltasYActualizacionesDesdeLaApi() = runTest {
+    private suspend fun TestScope.escenario11_productoRepository_sincronizaAltasYActualizacionesDesdeLaApi() {
         val dao = mockk<ProductoDAO>(relaxed = true)
         val api = mockk<ProductoApiService>()
         coEvery { api.listarProductos() } returns Response.success(
@@ -401,8 +452,7 @@ class InventarioCoberturaTest {
         }
     }
 
-    @Test
-    fun test12_productoRepository_siLaApiFalla_mantieneElProductoLocal() = runTest {
+    private suspend fun TestScope.escenario12_productoRepository_siLaApiFalla_mantieneElProductoLocal() {
         val dao = mockk<ProductoDAO>(relaxed = true)
         val api = mockk<ProductoApiService>()
         coEvery { dao.agregarProducto(any()) } returns 10L
@@ -422,8 +472,7 @@ class InventarioCoberturaTest {
         coVerify(exactly = 1) { dao.agregarProducto(any()) }
     }
 
-    @Test
-    fun test13_usuarioRepository_loginRemotoExitoso_sincronizaEnRoom() = runTest {
+    private suspend fun TestScope.escenario13_usuarioRepository_loginRemotoExitoso_sincronizaEnRoom() {
         val dao = mockk<UsuarioDAO>(relaxed = true)
         val api = mockk<UsuarioApiService>()
         coEvery { api.login(any()) } returns Response.success(
@@ -445,8 +494,7 @@ class InventarioCoberturaTest {
         coVerify(exactly = 1) { dao.guardarOActualizar(any()) }
     }
 
-    @Test
-    fun test14_usuarioRepository_con401YUsuarioLocalIncorrecto_reportaPasswordIncorrecta() = runTest {
+    private suspend fun TestScope.escenario14_usuarioRepository_con401YUsuarioLocalIncorrecto_reportaPasswordIncorrecta() {
         val dao = mockk<UsuarioDAO>(relaxed = true)
         val api = mockk<UsuarioApiService>()
         coEvery { api.login(any()) } returns Response.error(
@@ -467,8 +515,7 @@ class InventarioCoberturaTest {
         assertEquals(ResultadoAutenticacion.PasswordIncorrecta, resultado)
     }
 
-    @Test
-    fun test15_usuarioRepository_sinRed_usaElRespaldoLocal() = runTest {
+    private suspend fun TestScope.escenario15_usuarioRepository_sinRed_usaElRespaldoLocal() {
         val dao = mockk<UsuarioDAO>(relaxed = true)
         val api = mockk<UsuarioApiService>()
         coEvery { api.login(any()) } throws IOException("sin red")
@@ -487,8 +534,7 @@ class InventarioCoberturaTest {
         assertEquals("test2@bexai.cl", (resultado as ResultadoAutenticacion.Exito).usuario.email)
     }
 
-    @Test
-    fun test16_movimientoRepository_siLaApiFalla_igualGuardaEnRoom() = runTest {
+    private suspend fun TestScope.escenario16_movimientoRepository_siLaApiFalla_igualGuardaEnRoom() {
         val dao = mockk<MovimientoDAO>(relaxed = true)
         val api = mockk<MovimientoApiService>()
         coEvery { dao.agregarMovimiento(any()) } returns 42L
@@ -515,8 +561,7 @@ class InventarioCoberturaTest {
     // Dashboard, reposición, historial y edición de perfil
     // =========================================================================
 
-    @Test
-    fun test17_dashboard_instancia_exponeMetricasCriticosYActualizaDolar() = runTest {
+    private suspend fun TestScope.escenario17_dashboard_instancia_exponeMetricasCriticosYActualizaDolar() {
         val app = mockk<Application>(relaxed = true)
         val prodRepo = mockk<ProductoRepository>(relaxed = true)
         val productos = listOf(
@@ -548,8 +593,7 @@ class InventarioCoberturaTest {
         jobCriticos.cancel()
     }
 
-    @Test
-    fun test18_reposicion_instancia_cargaProductoYConfirmaReposicion() = runTest {
+    private suspend fun TestScope.escenario18_reposicion_instancia_cargaProductoYConfirmaReposicion() {
         val app = mockk<Application>(relaxed = true)
         val prodRepo = mockk<ProductoRepository>(relaxed = true)
         val movRepo = mockk<MovimientoRepository>(relaxed = true)
@@ -586,8 +630,7 @@ class InventarioCoberturaTest {
         assertFalse(viewModel.estado.value.cargando)
     }
 
-    @Test
-    fun test19_reposicion_instancia_conCantidadInvalida_noEjecutaCambios() = runTest {
+    private suspend fun TestScope.escenario19_reposicion_instancia_conCantidadInvalida_noEjecutaCambios() {
         val app = mockk<Application>(relaxed = true)
         val prodRepo = mockk<ProductoRepository>(relaxed = true)
         val movRepo = mockk<MovimientoRepository>(relaxed = true)
@@ -613,8 +656,7 @@ class InventarioCoberturaTest {
         coVerify(exactly = 0) { movRepo.registrar(any()) }
     }
 
-    @Test
-    fun test20_reposicion_instancia_siFallaLaPersistencia_reportaMensaje() = runTest {
+    private suspend fun TestScope.escenario20_reposicion_instancia_siFallaLaPersistencia_reportaMensaje() {
         val app = mockk<Application>(relaxed = true)
         val prodRepo = mockk<ProductoRepository>(relaxed = true)
         val movRepo = mockk<MovimientoRepository>(relaxed = true)
@@ -638,8 +680,7 @@ class InventarioCoberturaTest {
         assertFalse(viewModel.estado.value.confirmada)
     }
 
-    @Test
-    fun test21_historial_filtraMovimientosPorCodigoOTipo() = runTest {
+    private suspend fun TestScope.escenario21_historial_filtraMovimientosPorCodigoOTipo() {
         val app = mockk<Application>(relaxed = true)
         val repo = mockk<MovimientoRepository>(relaxed = true)
         val movimientos = listOf(
@@ -671,8 +712,7 @@ class InventarioCoberturaTest {
         job.cancel()
     }
 
-    @Test
-    fun test22_editarPerfil_validaciones_noPersistenCambiosInvalidos() = runTest {
+    private suspend fun TestScope.escenario22_editarPerfil_validaciones_noPersistenCambiosInvalidos() {
         val app = mockk<Application>(relaxed = true)
         val repo = mockk<UsuarioRepository>(relaxed = true)
         val viewModel = EditarPerfilViewModel(app, repo)
@@ -698,8 +738,7 @@ class InventarioCoberturaTest {
         coVerify(exactly = 0) { repo.actualizarPerfil(any(), any(), any(), any(), any(), any()) }
     }
 
-    @Test
-    fun test23_editarPerfil_cambioValido_persisteYNotifica() = runTest {
+    private suspend fun TestScope.escenario23_editarPerfil_cambioValido_persisteYNotifica() {
         val app = mockk<Application>(relaxed = true)
         val repo = mockk<UsuarioRepository>(relaxed = true)
         coEvery {
@@ -724,8 +763,7 @@ class InventarioCoberturaTest {
         assertFalse(viewModel.state.value.guardadoExitoso)
     }
 
-    @Test
-    fun test24_editarPerfil_sinPassword_yConErrorDeRed_igualCompletaLaSesion() = runTest {
+    private suspend fun TestScope.escenario24_editarPerfil_sinPassword_yConErrorDeRed_igualCompletaLaSesion() {
         val app = mockk<Application>(relaxed = true)
         val repo = mockk<UsuarioRepository>(relaxed = true)
         coEvery {
@@ -748,8 +786,7 @@ class InventarioCoberturaTest {
     // API externa y tiendas
     // =========================================================================
 
-    @Test
-    fun test25_apiExterna_cargaDolarYReutilizaCache() = runTest {
+    private suspend fun TestScope.escenario25_apiExterna_cargaDolarYReutilizaCache() {
         CurrencyExchangeProvider.cargarDolar(
             forzar = true,
             servicio = servicioDolar(950.0)
@@ -768,8 +805,7 @@ class InventarioCoberturaTest {
         assertTrue(CurrencyExchangeProvider.estado.value.esDatoEnVivo)
     }
 
-    @Test
-    fun test26_apiExterna_manejaRespuestaVaciaYErrorDeRed() = runTest {
+    private suspend fun TestScope.escenario26_apiExterna_manejaRespuestaVaciaYErrorDeRed() {
         CurrencyExchangeProvider.cargarDolar(
             forzar = true,
             servicio = servicioDolar(null)
@@ -790,8 +826,7 @@ class InventarioCoberturaTest {
         assertTrue(CurrencyExchangeProvider.estado.value.mensajeEstado.startsWith("Sin conexión"))
     }
 
-    @Test
-    fun test27_tiendas_sincronizaDesdeApiYUsaFallbackLocal() = runTest {
+    private suspend fun TestScope.escenario27_tiendas_sincronizaDesdeApiYUsaFallbackLocal() {
         val context = contextoConPrefs()
         val api = mockk<UsuarioApiService>()
         coEvery { api.listarTiendas() } returns Response.success(
@@ -819,8 +854,7 @@ class InventarioCoberturaTest {
         assertEquals(4, fallbackError.size)
     }
 
-    @Test
-    fun test28_tiendas_cambiaEstadoRemotoYResuelveTiendaActiva() = runTest {
+    private suspend fun TestScope.escenario28_tiendas_cambiaEstadoRemotoYResuelveTiendaActiva() {
         val context = contextoConPrefs()
         val api = mockk<UsuarioApiService>()
         coEvery { api.actualizarTienda(any(), any()) } returns Response.success(
@@ -846,8 +880,7 @@ class InventarioCoberturaTest {
         )
     }
 
-    @Test
-    fun test29_tiendas_siFallaLaApiMantieneElCambioLocal() = runTest {
+    private suspend fun TestScope.escenario29_tiendas_siFallaLaApiMantieneElCambioLocal() {
         val context = contextoConPrefs()
         val api = mockk<UsuarioApiService>()
         coEvery { api.actualizarTienda(any(), any()) } throws IOException("sin red")
@@ -870,8 +903,7 @@ class InventarioCoberturaTest {
     // Flujos adicionales de producto, ajuste y recuperación
     // =========================================================================
 
-    @Test
-    fun test30_productoViewModel_cargaEdicionDetalleYRegistraConteo() = runTest {
+    private suspend fun TestScope.escenario30_productoViewModel_cargaEdicionDetalleYRegistraConteo() {
         val app = mockk<Application>(relaxed = true)
         val prodRepo = mockk<ProductoRepository>(relaxed = true)
         val movRepo = mockk<MovimientoRepository>(relaxed = true)
@@ -914,8 +946,7 @@ class InventarioCoberturaTest {
         assertFalse(viewModel.conteoGuardado.value)
     }
 
-    @Test
-    fun test31_productoViewModel_conteoInvalidoEliminaYSincroniza() = runTest {
+    private suspend fun TestScope.escenario31_productoViewModel_conteoInvalidoEliminaYSincroniza() {
         val app = mockk<Application>(relaxed = true)
         val prodRepo = mockk<ProductoRepository>(relaxed = true)
         val movRepo = mockk<MovimientoRepository>(relaxed = true)
@@ -943,8 +974,7 @@ class InventarioCoberturaTest {
         assertEquals("", viewModel.form.value.nombre)
     }
 
-    @Test
-    fun test32_ajuste_rechazaCantidadesInvalidasYCapturaExcepcion() = runTest {
+    private suspend fun TestScope.escenario32_ajuste_rechazaCantidadesInvalidasYCapturaExcepcion() {
         val app = mockk<Application>(relaxed = true)
         val prodRepo = mockk<ProductoRepository>(relaxed = true)
         val movRepo = mockk<MovimientoRepository>(relaxed = true)
@@ -964,8 +994,7 @@ class InventarioCoberturaTest {
         )
     }
 
-    @Test
-    fun test33_recuperarPassword_validaCamposYUsuarioInexistente() = runTest {
+    private suspend fun TestScope.escenario33_recuperarPassword_validaCamposYUsuarioInexistente() {
         val app = mockk<Application>(relaxed = true)
         val repo = mockk<UsuarioRepository>(relaxed = true)
         val viewModel = RecuperarPasswordViewModel(app, repo)
@@ -996,8 +1025,7 @@ class InventarioCoberturaTest {
     // Cobertura adicional de repositorios
     // =========================================================================
 
-    @Test
-    fun test34_productoRepository_operacionesCrudYBusqueda() = runTest {
+    private suspend fun TestScope.escenario34_productoRepository_operacionesCrudYBusqueda() {
         val dao = mockk<ProductoDAO>(relaxed = true)
         val api = mockk<ProductoApiService>()
         val producto = Producto(
@@ -1046,8 +1074,7 @@ class InventarioCoberturaTest {
         coVerify(exactly = 1) { api.eliminarProducto(8) }
     }
 
-    @Test
-    fun test35_productoRepository_insertaYResuelveConflicto409() = runTest {
+    private suspend fun TestScope.escenario35_productoRepository_insertaYResuelveConflicto409() {
         val dao = mockk<ProductoDAO>(relaxed = true)
         val api = mockk<ProductoApiService>()
         val producto = Producto(
@@ -1073,8 +1100,7 @@ class InventarioCoberturaTest {
         coVerify(exactly = 1) { api.actualizarProducto(8, any()) }
     }
 
-    @Test
-    fun test36_productoRepository_sembrarYErroresDeSincronizacion() = runTest {
+    private suspend fun TestScope.escenario36_productoRepository_sembrarYErroresDeSincronizacion() {
         val dao = mockk<ProductoDAO>(relaxed = true)
         val api = mockk<ProductoApiService>()
         coEvery { dao.contarProductos() } returns 0
@@ -1092,8 +1118,7 @@ class InventarioCoberturaTest {
         repositorio.sincronizarDesdeServidor()
     }
 
-    @Test
-    fun test37_usuarioRepository_obtenerPorEmailLocalYRemoto() = runTest {
+    private suspend fun TestScope.escenario37_usuarioRepository_obtenerPorEmailLocalYRemoto() {
         val dao = mockk<UsuarioDAO>(relaxed = true)
         val api = mockk<UsuarioApiService>()
         val local = Usuario(
@@ -1123,8 +1148,7 @@ class InventarioCoberturaTest {
         assertNull(repositorio.obtenerPorEmail("error@bexai.cl"))
     }
 
-    @Test
-    fun test38_usuarioRepository_registrarYActualizarPassword() = runTest {
+    private suspend fun TestScope.escenario38_usuarioRepository_registrarYActualizarPassword() {
         val dao = mockk<UsuarioDAO>(relaxed = true)
         val api = mockk<UsuarioApiService>()
         val remoto = UsuarioRemotoDto(
@@ -1161,8 +1185,7 @@ class InventarioCoberturaTest {
         assertFalse(repositorio.actualizarPassword("offline@bexai.cl", "9999"))
     }
 
-    @Test
-    fun test39_usuarioRepository_actualizarPerfilYSembrarUsuarios() = runTest {
+    private suspend fun TestScope.escenario39_usuarioRepository_actualizarPerfilYSembrarUsuarios() {
         val dao = mockk<UsuarioDAO>(relaxed = true)
         val api = mockk<UsuarioApiService>()
         coEvery {
@@ -1201,8 +1224,7 @@ class InventarioCoberturaTest {
         coVerify(exactly = 1) { dao.insertarTodos(any()) }
     }
 
-    @Test
-    fun test40_usuarioRepository_autenticar401SinUsuarioYOfflineIncorrecto() = runTest {
+    private suspend fun TestScope.escenario40_usuarioRepository_autenticar401SinUsuarioYOfflineIncorrecto() {
         val dao = mockk<UsuarioDAO>(relaxed = true)
         val api = mockk<UsuarioApiService>()
         coEvery { api.login(any()) } returns Response.error(

@@ -12,6 +12,7 @@ import io.mockk.coVerify
 import io.mockk.mockk
 import io.mockk.slot
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -27,7 +28,7 @@ import org.junit.Test
  *
  * Prueba el flujo real de LoginViewModel, incluyendo autenticación remota
  * simulada (ResultadoAutenticacion), validaciones locales y el estado que
- * consume la pantalla de login.
+ * consume la pantalla de login. Se organiza en 3 tests que agrupan 12 escenarios.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class AutenticacionMockkTest {
@@ -46,8 +47,38 @@ class AutenticacionMockkTest {
         viewModel = LoginViewModel(application, repositorio)
     }
 
+    // =========================================================================
+    // Casos consolidados: cada helper reinicia el repositorio y el ViewModel
+    // para que las verificaciones de MockK no se acumulen entre escenarios.
+    // =========================================================================
+
     @Test
-    fun test01_login_conCorreoSinArroba_muestraErrorSinConsultarRepositorio() = runTest {
+    fun login_rechazaCredencialesInvalidas() = runTest {
+        escenario01_login_conCorreoSinArroba_muestraErrorSinConsultarRepositorio()
+        escenario02_login_conCorreoVacio_muestraErrorObligatorio()
+        escenario03_login_conPasswordVacia_muestraErrorObligatorio()
+        escenario04_login_conUsuarioNoRegistrado_muestraErrorEnCorreo()
+        escenario05_login_conPasswordIncorrecta_muestraErrorEnPassword()
+    }
+
+    @Test
+    fun login_exitosoPerfilRapidoYLimpieza() = runTest {
+        escenario06_login_exitoso_exponeCredencialesYApagaCarga()
+        escenario07_seleccionarPerfilRapido_cargaCredencialesDelRol()
+        escenario08_consumirLogin_limpiaElResultadoExitoso()
+    }
+
+    @Test
+    fun registro_validaDuplicadoCreaYLimpia() = runTest {
+        escenario09_registro_conDatosInvalidos_marcaTodosLosErrores()
+        escenario10_registro_conCorreoDuplicado_bloqueaLaCuenta()
+        escenario11_registro_valido_creaUsuarioConPuestoPolimorfico()
+        escenario12_consumirRegistroCompletado_limpiaElEstado()
+    }
+
+
+    private suspend fun TestScope.escenario01_login_conCorreoSinArroba_muestraErrorSinConsultarRepositorio() {
+        setUp()
         viewModel.onEmailChange("correo-sin-arroba")
         viewModel.onPasswordChange("1234")
 
@@ -60,8 +91,8 @@ class AutenticacionMockkTest {
         coVerify(exactly = 0) { repositorio.autenticar(any(), any()) }
     }
 
-    @Test
-    fun test02_login_conCorreoVacio_muestraErrorObligatorio() = runTest {
+    private suspend fun TestScope.escenario02_login_conCorreoVacio_muestraErrorObligatorio() {
+        setUp()
         viewModel.onEmailChange("")
         viewModel.onPasswordChange("1234")
 
@@ -72,8 +103,8 @@ class AutenticacionMockkTest {
         coVerify(exactly = 0) { repositorio.autenticar(any(), any()) }
     }
 
-    @Test
-    fun test03_login_conPasswordVacia_muestraErrorObligatorio() = runTest {
+    private suspend fun TestScope.escenario03_login_conPasswordVacia_muestraErrorObligatorio() {
+        setUp()
         viewModel.onEmailChange("test1@bexai.cl")
         viewModel.onPasswordChange("")
 
@@ -85,8 +116,8 @@ class AutenticacionMockkTest {
         coVerify(exactly = 0) { repositorio.autenticar(any(), any()) }
     }
 
-    @Test
-    fun test04_login_conUsuarioNoRegistrado_muestraErrorEnCorreo() = runTest {
+    private suspend fun TestScope.escenario04_login_conUsuarioNoRegistrado_muestraErrorEnCorreo() {
+        setUp()
         coEvery {
             repositorio.autenticar("nuevo@bexai.cl", "1234")
         } returns ResultadoAutenticacion.UsuarioNoRegistrado
@@ -102,8 +133,8 @@ class AutenticacionMockkTest {
         assertFalse(viewModel.state.value.isLoading)
     }
 
-    @Test
-    fun test05_login_conPasswordIncorrecta_muestraErrorEnPassword() = runTest {
+    private suspend fun TestScope.escenario05_login_conPasswordIncorrecta_muestraErrorEnPassword() {
+        setUp()
         coEvery {
             repositorio.autenticar("test1@bexai.cl", "9999")
         } returns ResultadoAutenticacion.PasswordIncorrecta
@@ -119,8 +150,8 @@ class AutenticacionMockkTest {
         assertFalse(viewModel.state.value.isLoading)
     }
 
-    @Test
-    fun test06_login_exitoso_exponeCredencialesYApagaCarga() = runTest {
+    private suspend fun TestScope.escenario06_login_exitoso_exponeCredencialesYApagaCarga() {
+        setUp()
         val usuario = Usuario(
             email = "test2@bexai.cl",
             nombre = "Daniel Aedo",
@@ -152,8 +183,8 @@ class AutenticacionMockkTest {
         coVerify(exactly = 1) { repositorio.autenticar("test2@bexai.cl", "1234") }
     }
 
-    @Test
-    fun test07_seleccionarPerfilRapido_cargaCredencialesDelRol() {
+    private fun escenario07_seleccionarPerfilRapido_cargaCredencialesDelRol() {
+        setUp()
         viewModel.seleccionarPerfilRapido("Gerencial")
 
         assertEquals("Gerencial", viewModel.state.value.rolSeleccionado)
@@ -161,8 +192,8 @@ class AutenticacionMockkTest {
         assertEquals("1234", viewModel.state.value.password)
     }
 
-    @Test
-    fun test08_consumirLogin_limpiaElResultadoExitoso() = runTest {
+    private suspend fun TestScope.escenario08_consumirLogin_limpiaElResultadoExitoso() {
+        setUp()
         val usuario = Usuario(
             email = "test4@bexai.cl",
             nombre = "Sofía Morales",
@@ -184,8 +215,8 @@ class AutenticacionMockkTest {
         assertNull(viewModel.loginExitoso.value)
     }
 
-    @Test
-    fun test09_registro_conDatosInvalidos_marcaTodosLosErrores() = runTest {
+    private suspend fun TestScope.escenario09_registro_conDatosInvalidos_marcaTodosLosErrores() {
+        setUp()
         viewModel.onRegistroNombreChange("Ab")
         viewModel.onRegistroEmailChange("correo-sin-punto")
         viewModel.onRegistroPasswordChange("12")
@@ -203,8 +234,8 @@ class AutenticacionMockkTest {
         coVerify(exactly = 0) { repositorio.registrar(any()) }
     }
 
-    @Test
-    fun test10_registro_conCorreoDuplicado_bloqueaLaCuenta() = runTest {
+    private suspend fun TestScope.escenario10_registro_conCorreoDuplicado_bloqueaLaCuenta() {
+        setUp()
         coEvery { repositorio.obtenerPorEmail("test1@bexai.cl") } returns Usuario(
             email = "test1@bexai.cl",
             nombre = "Patricio",
@@ -228,8 +259,8 @@ class AutenticacionMockkTest {
         coVerify(exactly = 0) { repositorio.registrar(any()) }
     }
 
-    @Test
-    fun test11_registro_valido_creaUsuarioConPuestoPolimorfico() = runTest {
+    private suspend fun TestScope.escenario11_registro_valido_creaUsuarioConPuestoPolimorfico() {
+        setUp()
         coEvery { repositorio.obtenerPorEmail("nuevo@bexai.cl") } returns null
         coEvery { repositorio.registrar(any()) } returns Unit
 
@@ -251,8 +282,8 @@ class AutenticacionMockkTest {
         assertFalse(viewModel.registroState.value.isLoading)
     }
 
-    @Test
-    fun test12_consumirRegistroCompletado_limpiaElEstado() = runTest {
+    private suspend fun TestScope.escenario12_consumirRegistroCompletado_limpiaElEstado() {
+        setUp()
         coEvery { repositorio.obtenerPorEmail(any()) } returns null
         coEvery { repositorio.registrar(any()) } returns Unit
 
