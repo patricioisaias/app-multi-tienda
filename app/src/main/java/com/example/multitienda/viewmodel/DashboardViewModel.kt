@@ -22,11 +22,15 @@ data class MetricasDashboard(
     val valorizacionTotalClp: Double = 0.0
 )
 
-class DashboardViewModel(application: Application) : AndroidViewModel(application) {
-
-    private val productoRepository = ProductoRepository(
+class DashboardViewModel @JvmOverloads constructor(
+    application: Application,
+    private val productoRepository: ProductoRepository = ProductoRepository(
         AppDatabase.getDatabase(application).productoDAO()
-    )
+    ),
+    private val cargarDolar: suspend (Boolean) -> Unit = { forzar ->
+        CurrencyExchangeProvider.cargarDolar(forzar = forzar)
+    }
+) : AndroidViewModel(application) {
 
     init {
         viewModelScope.launch {
@@ -53,13 +57,13 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
 
     init {
         viewModelScope.launch {
-            CurrencyExchangeProvider.cargarDolar()
+            cargarDolar(false)
         }
     }
 
     fun actualizarDolarObservado() {
         viewModelScope.launch {
-            CurrencyExchangeProvider.cargarDolar(forzar = true)
+            cargarDolar(true)
         }
     }
 

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Solo en debug se permite HTTP para hablar con los microservicios locales
+         (10.0.2.2 en emulador o 127.0.0.1 con adb reverse). El build release
+         consume únicamente las URLs HTTPS de Render. -->
+    <application android:usesCleartextTraffic="true" />
+
+</manifest>

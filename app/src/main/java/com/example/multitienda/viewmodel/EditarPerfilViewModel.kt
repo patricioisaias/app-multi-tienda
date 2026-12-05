@@ -31,11 +31,12 @@ data class EditarPerfilUiState(
  * ViewModel dedicado a la modificación del perfil del usuario activo (Fase 2 - Angelo).
  * Valida cambios de nombre, rol polimórfico y cambio opcional de contraseña.
  */
-class EditarPerfilViewModel(application: Application) : AndroidViewModel(application) {
-
-    private val usuarioRepository = UsuarioRepository(
+class EditarPerfilViewModel @JvmOverloads constructor(
+    application: Application,
+    private val usuarioRepository: UsuarioRepository = UsuarioRepository(
         AppDatabase.getDatabase(application).usuarioDAO()
     )
+) : AndroidViewModel(application) {
 
     private val _state = MutableStateFlow(EditarPerfilUiState())
     val state: StateFlow<EditarPerfilUiState> = _state.asStateFlow()

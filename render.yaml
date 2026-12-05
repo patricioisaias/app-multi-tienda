@@ -1,0 +1,36 @@
+# Blueprint opcional de Render para desplegar los 3 microservicios.
+# Si los nombres ya están ocupados, Render pedirá cambiarlos y luego debes
+# recompilar el APK release con las URLs reales (ver docs/RENDER_DESPLIEGUE.md).
+services:
+  - type: web
+    name: multitienda-usuarios
+    runtime: docker
+    plan: free
+    rootDir: backend-microservicios/ms-usuarios
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/usuarios
+    envVars:
+      - key: SPRING_PROFILES_ACTIVE
+        value: render
+
+  - type: web
+    name: multitienda-productos
+    runtime: docker
+    plan: free
+    rootDir: backend-microservicios/ms-productos
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/productos
+    envVars:
+      - key: SPRING_PROFILES_ACTIVE
+        value: render
+
+  - type: web
+    name: multitienda-movimientos
+    runtime: docker
+    plan: free
+    rootDir: backend-microservicios/ms-movimientos
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/movimientos
+    envVars:
+      - key: SPRING_PROFILES_ACTIVE
+        value: render

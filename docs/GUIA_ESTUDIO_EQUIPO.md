@@ -44,7 +44,7 @@
 | **Retrofit 2 + Gson + OkHttp** | `2.11.0` / `4.12.0` | Cliente HTTP que conecta la app con nuestros 3 microservicios y con la API pública `mindicador.cl`, traduciendo JSON a objetos Kotlin automáticamente. |
 | **CameraX + Google ML Kit** | `1.4.0` / `17.3.0` | **Recurso Nativo 1:** Abre la cámara trasera, controla el flash/linterna y lee códigos de barras (`EAN-13`, `CODE-128`, `QR`) en tiempo real. |
 | **Vibrator / VibratorManager** | Android API 24+ | **Recurso Nativo 2:** Genera vibración corta al escanear con éxito y doble pulso de alerta ante errores o quiebres de stock. |
-| **JUnit 4 + MockK + Coroutines Test** | `4.13.2` / `1.13.13` / `1.9.0` | Permite ejecutar nuestras **10 pruebas unitarias** rápidas en JVM sin necesitar emulador ni base de datos real (simulando repositorios con `mockk()`). |
+| **JUnit 4 + MockK + Robolectric + JaCoCo** | `4.13.2` / `1.13.13` / `4.17` | Permite ejecutar nuestras **68 pruebas** rápidas en JVM sin emulador: lógica pura, ViewModel/Repository con `mockk()`, corrutinas con `runTest` y UI Compose con Robolectric. JaCoCo mide la cobertura de la lógica. |
 
 ### B. Backend Propio (Microservicios)
 
@@ -52,7 +52,7 @@
 | :--- | :--- |
 | **Spring Boot (Java 17+)** | Framework para crear 3 servidores REST independientes (`ms-usuarios`, `ms-productos`, `ms-movimientos`). |
 | **Spring Data JPA + Hibernate** | Mapea entidades Java a tablas relacionales sin escribir SQL manual repetitivo. |
-| **Base de Datos H2 (persistente en disco)** | Cada microservicio tiene su propia BD SQL independiente (con consola web en `/h2-console`) que conserva datos al reiniciar. |
+| **Base de Datos H2 (persistente en disco en local)** | Cada microservicio tiene su propia BD SQL independiente (con consola web en `/h2-console`) que conserva datos al reiniciar. En Render se usa el perfil `render` con H2 en memoria. |
 | **Script `iniciar-microservicios.bat`** | Levanta los 3 microservicios en 1 clic y configura `adb reverse` para conectar un celular físico por cable USB. |
 
 ---
@@ -130,7 +130,7 @@ MultiTienda/
 │   ├── keystore/multitienda-release.jks        # Certificado PKCS12 RSA-2048 para firmar el APK
 │   └── src/
 │       ├── main/
-│       │   ├── AndroidManifest.xml             # Permisos: INTERNET, CAMERA, VIBRATE + usesCleartextTraffic
+│       │   ├── AndroidManifest.xml             # Permisos: INTERNET, CAMERA, VIBRATE (HTTP solo en debug)
 │       │   ├── res/drawable/                   # Ícono corporativo BexAI (ic_launcher_background/foreground)
 │       │   └── java/com/example/multitienda/
 │       │       ├── MainActivity.kt             # Único punto de entrada (aplica MultiTiendaTheme + AppNavigation)
@@ -160,11 +160,12 @@ MultiTienda/
 │       │               ├── operador/           # FormularioAjuste, ResumenMovimiento
 │       │               ├── inventario/         # Catalogo, Crear, Editar, Detalle, Eliminar, Conteo, Diferencias, Historial
 │       │               └── gerencial/          # Dashboard, AlertasQuiebre, DeclararReposicion, AdminTiendas, ExportarReportes
-│       └── test/java/com/example/multitienda/  # 10 Pruebas Unitarias en 3 suites por dominio
+│       └── test/java/com/example/multitienda/  # 68 pruebas en 4 suites
 │           ├── util/MainDispatcherRule.kt      # Regla para testear corrutinas en JVM
-│           ├── AuthYRolesTest.kt               # Tests 01 al 03
-│           ├── InventarioYAjusteTest.kt        # Tests 04 al 07
-│           └── DashboardYReposicionTest.kt     # Tests 08 al 10
+│           ├── LogicaJunitTest.kt              # Lógica pura con JUnit
+│           ├── AutenticacionMockkTest.kt       # Login/registro con MockK
+│           ├── InventarioCoberturaTest.kt      # Repositorios + JaCoCo
+│           └── ProductoFormularioComposeTest.kt # UI Compose + Robolectric
 └── gradle/libs.versions.toml                   # Catálogo centralizado de versiones
 ```
 
@@ -227,26 +228,25 @@ MultiTienda/
 * **Ícono Corporativo (`res/drawable/ic_launcher_background.xml` y `ic_launcher_foreground.xml`):** Ícono adaptativo vectorial con degradado BexAI y cubo isométrico de inventario dentro de un visor de escáner.
 * **Exportación CSV Real (`ExportarReportesScreen.kt`):** Lee los registros reales desde Room (`Consolidado Global`, `Quiebres de Stock` o `Auditoría de Movimientos`), genera un archivo `.csv` con BOM UTF-8 (delimitador `;` para Excel o `,` estándar), lo guarda en almacenamiento local, muestra una **vista previa** en pantalla y permite enviarlo por WhatsApp/Gmail/Drive usando `Intent.ACTION_SEND`.
 
-### 5.8 Las 10 Pruebas Unitarias (`app/src/test/...`)
+### 5.8 Las 68 Pruebas Automatizadas (`app/src/test/...`)
 Todas siguen el patrón **AAA** (*Arrange – Act – Assert*) y corren con `.\gradlew.bat :app:testDebugUnitTest`:
 
-| # | Archivo | Qué comprueba exactamente |
-| :---: | :--- | :--- |
-| **01** | `AuthYRolesTest` | `PerfilAcceso.desdeRol()` resuelve las 4 subclases y sus permisos diferenciados (y cae a `PerfilOperador` si llega `null`). |
-| **02** | `AuthYRolesTest` | `LoginViewModel` rechaza un correo sin `@` sin consultar el repositorio. |
-| **03** | `AuthYRolesTest` | `TiendaRepository` bloquea desactivar la última sucursal activa para no dejar la red sin tiendas. |
-| **04** | `InventarioYAjusteTest` | `ProductoViewModel` marca errores de código, nombre, precio y stock inválidos y bloquea `insertar()`. |
-| **05** | `InventarioYAjusteTest` | `ProductoViewModel` bloquea crear un producto si ya existe otro con el mismo código de barras. |
-| **06** | `InventarioYAjusteTest` | `AjusteViewModel` bloquea una Salida cuando la cantidad pedida supera el stock disponible (evita stock negativo). |
-| **07** | `InventarioYAjusteTest` | `RecuperarPasswordViewModel` actualiza la contraseña cuando el correo existe y las claves coinciden. |
-| **08** | `DashboardYReposicionTest` | `DashboardViewModel.calcularMetricas()` calcula correctamente SKUs, unidades totales, quiebres, % de quiebre y valorización CLP. |
-| **09** | `DashboardYReposicionTest` | `CurrencyExchangeProvider.convertirClpAUsd()` convierte correctamente CLP a USD usando el dólar observado. |
-| **10** | `DashboardYReposicionTest` | `ReposicionViewModel.ejecutarReposicion()` suma las unidades repuestas al stock y registra el movimiento de auditoría. |
+| Suite | Tests | Qué comprueba |
+| :--- | :---: | :--- |
+| `LogicaJunitTest` | 9 | Polimorfismo de `PerfilAcceso`, métricas del dashboard, conversión CLP→USD, validación de reposición y `ProductoFormModel`, sin Android ni mocks. |
+| `AutenticacionMockkTest` | 12 | Login y registro: correo/clave inválidos, usuario no registrado, clave incorrecta, éxito, perfiles rápidos y limpieza de estado. |
+| `InventarioCoberturaTest` | 40 | Catálogo, ajustes, reposición, historial, edición de perfil, tiendas, API externa y repositorios Offline-First con MockK. |
+| `ProductoFormularioComposeTest` | 7 | Render de `ProductoFormulario`, errores, callbacks, bloqueo al guardar, botón escanear, guardar y volver con Robolectric. |
+
+**Cobertura JaCoCo:** `88,73%` de instrucciones y `94,48%` de líneas sobre
+ViewModel/Repository/`PerfilAcceso`/`ProductoFormModel`/`CurrencyExchangeProvider`.
+El umbral del 80% se valida con `.\gradlew.bat :app:jacocoTestCoverageVerification`.
 
 ### 5.9 Firma Digital y APK Release
 * **Keystore:** `app/keystore/multitienda-release.jks` (formato `PKCS12`, algoritmo `RSA 2048-bit`, alias `multitienda-release`, clave `bexai2026`).
 * **Configuración:** bloque `signingConfigs.release` en `app/build.gradle.kts`.
-* **Build:** `.\gradlew.bat :app:assembleRelease` genera el APK optimizado con R8 y firmado con **APK Signature Scheme v2**, guardado en `apk/multitienda-release-signed.apk` y verificado con `apksigner`.
+* **Build local:** `.\gradlew.bat :app:assembleRelease` genera el APK optimizado con R8 y firmado con **APK Signature Scheme v2**, guardado en `apk/multitienda-release-signed.apk`.
+* **Build cloud:** `release` usa las URLs de Render en `BuildConfig`; `debug` usa el backend local. Si cambian las URLs, recompila con `-PMULTITIENDA_USUARIOS_URL=...` (ver [`RENDER_DESPLIEGUE.md`](RENDER_DESPLIEGUE.md)).
 
 ---
 
@@ -294,13 +294,15 @@ Todas siguen el patrón **AAA** (*Arrange – Act – Assert*) y corren con `.\g
 6. **¿Por qué eligieron "Auditor de Calidad" como 4° rol en vez de un Admin genérico?**  
    *Por separación de funciones en control de inventario: el Auditor fiscaliza diferencias e historial sin poder manipular el catálogo maestro (a diferencia del Encargado de Bodega), y el Gerencial supervisa la red global y decide la apertura/cierre de sucursales sin tocar stock.*
 7. **¿Cómo funciona la conexión si ejecutan la app en un celular físico?**  
-   *El script `iniciar-microservicios.bat` ejecuta `adb reverse` para los puertos `8081`, `8082` y `8083`, y `RetrofitClient.kt` detecta automáticamente que no es emulador y apunta a `127.0.0.1`.*
+   *En local, el script `iniciar-microservicios.bat` ejecuta `adb reverse` para los puertos `8081`, `8082` y `8083`, y `RetrofitClient.kt` detecta automáticamente que no es emulador y apunta a `127.0.0.1`. En la demo con backend en la nube, el APK `release` usa las URLs HTTPS de Render compiladas en `BuildConfig`.*
 8. **¿Qué recursos nativos ocupa la app?**  
    *Cámara trasera con flash/linterna (CameraX + ML Kit) en `ScannerScreen.kt` y motor háptico de vibración en `HapticFeedbackHelper.kt`.*
 9. **¿Cómo prueban la lógica sin depender de Android ni del servidor?**  
-   *Con 10 pruebas unitarias en JUnit 4 + MockK + Coroutines Test (`AuthYRolesTest`, `InventarioYAjusteTest`, `DashboardYReposicionTest`), simulando repositorios con `mockk()` y ejecutando corrutinas con `runTest` y `MainDispatcherRule`.*
+   *Con 68 pruebas automatizadas: JUnit puro para reglas, MockK para simular repositorios, `runTest`/`MainDispatcherRule` para corrutinas, JaCoCo para medir cobertura y Robolectric para probar Compose en la JVM.*
 10. **¿Cómo verificaron que el APK está realmente firmado?**  
     *Generamos `app/keystore/multitienda-release.jks`, configuramos `signingConfigs.release` en `app/build.gradle.kts`, compilamos con `assembleRelease` y validamos la firma v2 con `apksigner verify --print-certs`.*
+11. **¿Cómo se despliega el backend en la nube?**  
+    *Cada microservicio tiene un `Dockerfile` multi-stage y un perfil `render` con H2 en memoria. Render inyecta `PORT`, y el APK release consume las URLs HTTPS. El proceso completo está en [`RENDER_DESPLIEGUE.md`](RENDER_DESPLIEGUE.md).*
 
 ---
 
@@ -310,9 +312,10 @@ Todas siguen el patrón **AAA** (*Arrange – Act – Assert*) y corren con `.\g
 # 1. Levantar los 3 microservicios + configurar adb reverse USB automáticamente
 .\backend-microservicios\iniciar-microservicios.bat
 
-# 2. Correr las 10 pruebas unitarias de la app Android
+# 2. Correr las 68 pruebas unitarias de la app Android
 $env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
 .\gradlew.bat :app:testDebugUnitTest
+.\gradlew.bat :app:jacocoTestCoverageVerification
 
 # 3. Compilar el APK Release firmado con el keystore .jks
 .\gradlew.bat :app:assembleRelease

@@ -1,0 +1,1282 @@
+package com.example.multitienda
+
+import android.app.Application
+import android.content.Context
+import android.content.SharedPreferences
+import com.example.multitienda.data.local.MovimientoDAO
+import com.example.multitienda.data.local.ProductoDAO
+import com.example.multitienda.data.local.UsuarioDAO
+import com.example.multitienda.data.remote.CurrencyExchangeProvider
+import com.example.multitienda.data.remote.ExternalCurrencyApiService
+import com.example.multitienda.data.remote.LoginRequestDto
+import com.example.multitienda.data.remote.MindicadorDolarResponse
+import com.example.multitienda.data.remote.MindicadorSerieDto
+import com.example.multitienda.data.remote.MovimientoApiService
+import com.example.multitienda.data.remote.MovimientoRequestDto
+import com.example.multitienda.data.remote.ProductoApiService
+import com.example.multitienda.data.remote.ProductoRemotoDto
+import com.example.multitienda.data.remote.TiendaRemotaDto
+import com.example.multitienda.data.remote.UsuarioApiService
+import com.example.multitienda.data.remote.UsuarioRemotoDto
+import com.example.multitienda.data.repository.MovimientoRepository
+import com.example.multitienda.data.repository.ProductoRepository
+import com.example.multitienda.data.repository.ResultadoAutenticacion
+import com.example.multitienda.data.repository.TiendaRepository
+import com.example.multitienda.data.repository.UsuarioRepository
+import com.example.multitienda.modelo.Movimiento
+import com.example.multitienda.modelo.Producto
+import com.example.multitienda.modelo.Usuario
+import com.example.multitienda.util.MainDispatcherRule
+import com.example.multitienda.viewmodel.AjusteViewModel
+import com.example.multitienda.viewmodel.DashboardViewModel
+import com.example.multitienda.viewmodel.EditarPerfilViewModel
+import com.example.multitienda.viewmodel.HistorialViewModel
+import com.example.multitienda.viewmodel.ProductoViewModel
+import com.example.multitienda.viewmodel.RecuperarPasswordViewModel
+import com.example.multitienda.viewmodel.ReposicionViewModel
+import io.mockk.coEvery
+import io.mockk.coVerify
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.slot
+import java.io.IOException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.ResponseBody.Companion.toResponseBody
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import retrofit2.Response
+
+/**
+ * Suite 3 (adaptada del DOCX 2): JUnit 4 + MockK + JaCoCo.
+ *
+ * Cubre la lógica de inventario, ajustes, reposición, autenticación y la
+ * sincronización Offline-First de los repositorios. Es la suite que alimenta
+ * el reporte de cobertura de ViewModel/Repository exigido por la rúbrica.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class InventarioCoberturaTest {
+
+    @get:Rule
+    val mainDispatcherRule = MainDispatcherRule()
+
+    // =========================================================================
+    // Catálogo de productos
+    // =========================================================================
+
+    @Test
+    fun test01_crearProducto_conCamposInvalidos_marcaErroresYNoGuarda() = runTest {
+        val app = mockk<Application>(relaxed = true)
+        val prodRepo = mockk<ProductoRepository>(relaxed = true)
+        val movRepo = mockk<MovimientoRepository>(relaxed = true)
+        every { prodRepo.productos } returns flowOf(emptyList())
+        every { prodRepo.productosBajoStock() } returns flowOf(emptyList())
+        val viewModel = ProductoViewModel(app, prodRepo, movRepo)
+
+        viewModel.onCodigoBarrasChange("")
+        viewModel.onNombreChange("Ab")
+        viewModel.onPrecioChange("-500")
+        viewModel.onStockChange("-1")
+        viewModel.guardar()
+        advanceUntilIdle()
+
+        val form = viewModel.form.value
+        assertEquals("El código es obligatorio", form.errorCodigoBarras)
+        assertEquals("Mínimo 3 caracteres", form.errorNombre)
+        assertEquals("Precio inválido", form.errorPrecio)
+        assertEquals("Stock inválido", form.errorStock)
+        coVerify(exactly = 0) { prodRepo.insertar(any()) }
+    }
+
+    @Test
+    fun test02_crearProducto_conCodigoDuplicado_bloqueaElAlta() = runTest {
+        val app = mockk<Application>(relaxed = true)
+        val prodRepo = mockk<ProductoRepository>(relaxed = true)
+        val movRepo = mockk<MovimientoRepository>(relaxed = true)
+        every { prodRepo.productos } returns flowOf(emptyList())
+        every { prodRepo.productosBajoStock() } returns flowOf(emptyList())
+        coEvery { prodRepo.obtenerPorCodigo("7801234567890") } returns Producto(
+            id = 1,
+            codigoBarras = "7801234567890",
+            nombre = "Leche 1L",
+            precio = 1290.0,
+            stock = 10
+        )
+        val viewModel = ProductoViewModel(app, prodRepo, movRepo)
+
+        viewModel.onCodigoBarrasChange("7801234567890")
+        viewModel.onNombreChange("Leche Duplicada")
+        viewModel.onPrecioChange("1500")
+        viewModel.onStockChange("20")
+        viewModel.onStockMinimoChange("5")
+        viewModel.guardar()
+        advanceUntilIdle()
+
+        assertEquals("Ya existe un producto con este código", viewModel.form.value.errorCodigoBarras)
+        assertFalse(viewModel.form.value.guardado)
+        coVerify(exactly = 0) { prodRepo.insertar(any()) }
+    }
+
+    @Test
+    fun test03_crearProducto_valido_persisteYRegistraEntradaDeInventario() = runTest {
+        val app = mockk<Application>(relaxed = true)
+        val prodRepo = mockk<ProductoRepository>(relaxed = true)
+        val movRepo = mockk<MovimientoRepository>(relaxed = true)
+        every { prodRepo.productos } returns flowOf(emptyList())
+        every { prodRepo.productosBajoStock() } returns flowOf(emptyList())
+        coEvery { prodRepo.obtenerPorCodigo("7809998887776") } returns null
+        coEvery { prodRepo.insertar(any()) } returns 99L
+        coEvery { movRepo.registrar(any()) } returns 1L
+        val viewModel = ProductoViewModel(app, prodRepo, movRepo)
+
+        viewModel.onCodigoBarrasChange("7809998887776")
+        viewModel.onNombreChange("Galletas de Avena")
+        viewModel.onCategoriaChange("Abarrotes")
+        viewModel.onPrecioChange("1990")
+        viewModel.onStockChange("20")
+        viewModel.onStockMinimoChange("5")
+        viewModel.guardar(tienda = "Bodega Pudahuel")
+        advanceUntilIdle()
+
+        val productoGuardado = slot<Producto>()
+        coVerify(exactly = 1) { prodRepo.insertar(capture(productoGuardado)) }
+        assertEquals("Galletas de Avena", productoGuardado.captured.nombre)
+        assertEquals(20, productoGuardado.captured.stock)
+        assertTrue(viewModel.form.value.guardado)
+        coVerify(exactly = 1) {
+            movRepo.registrar(
+                match {
+                    it.tipo == "Entrada" &&
+                        it.cantidad == 20 &&
+                        it.codigoBarras == "7809998887776"
+                }
+            )
+        }
+    }
+
+    // =========================================================================
+    // Ajustes de stock
+    // =========================================================================
+
+    @Test
+    fun test04_ajusteSalida_conCantidadMayorAlStock_reportaStockInsuficiente() = runTest {
+        val app = mockk<Application>(relaxed = true)
+        val prodRepo = mockk<ProductoRepository>(relaxed = true)
+        val movRepo = mockk<MovimientoRepository>(relaxed = true)
+        coEvery { prodRepo.obtenerPorCodigo("780111") } returns Producto(
+            id = 2,
+            codigoBarras = "780111",
+            nombre = "Aceite 900ml",
+            precio = 2490.0,
+            stock = 5
+        )
+        val viewModel = AjusteViewModel(app, prodRepo, movRepo)
+
+        viewModel.registrar("780111", "Salida", 20, "Venta mayorista", "Bodega Pudahuel")
+        advanceUntilIdle()
+
+        assertEquals("Stock insuficiente: disponible 5", viewModel.estado.value.error)
+        assertFalse(viewModel.estado.value.confirmado)
+        coVerify(exactly = 0) { prodRepo.actualizarStock(any(), any()) }
+    }
+
+    @Test
+    fun test05_ajusteEntrada_valido_actualizaStockYRegistraMovimiento() = runTest {
+        val app = mockk<Application>(relaxed = true)
+        val prodRepo = mockk<ProductoRepository>(relaxed = true)
+        val movRepo = mockk<MovimientoRepository>(relaxed = true)
+        coEvery { prodRepo.obtenerPorCodigo("780111") } returns Producto(
+            id = 2,
+            codigoBarras = "780111",
+            nombre = "Aceite 900ml",
+            precio = 2490.0,
+            stock = 5
+        )
+        val viewModel = AjusteViewModel(app, prodRepo, movRepo)
+
+        viewModel.registrar("780111", "Entrada", 7, "Compra", "Bodega Pudahuel")
+        advanceUntilIdle()
+
+        assertTrue(viewModel.estado.value.confirmado)
+        coVerify(exactly = 1) { prodRepo.actualizarStock(2, 12) }
+        coVerify(exactly = 1) {
+            movRepo.registrar(match { it.tipo == "Entrada" && it.cantidad == 7 })
+        }
+    }
+
+    @Test
+    fun test06_ajusteConteo_permiteCeroYCalculaDiferenciaNegativa() = runTest {
+        val app = mockk<Application>(relaxed = true)
+        val prodRepo = mockk<ProductoRepository>(relaxed = true)
+        val movRepo = mockk<MovimientoRepository>(relaxed = true)
+        coEvery { prodRepo.obtenerPorCodigo("780222") } returns Producto(
+            id = 3,
+            codigoBarras = "780222",
+            nombre = "Arroz",
+            precio = 1590.0,
+            stock = 10
+        )
+        val viewModel = AjusteViewModel(app, prodRepo, movRepo)
+
+        viewModel.registrar("780222", "Ajuste / Conteo", 0, "Conteo físico", "Bodega")
+        advanceUntilIdle()
+
+        assertTrue(viewModel.estado.value.confirmado)
+        coVerify(exactly = 1) { prodRepo.actualizarStock(3, 0) }
+        coVerify(exactly = 1) {
+            movRepo.registrar(match { it.tipo == "Ajuste / Conteo" && it.cantidad == -10 })
+        }
+    }
+
+    @Test
+    fun test07_ajuste_conProductoInexistenteYConTipoInvalido_reportaError() = runTest {
+        val app = mockk<Application>(relaxed = true)
+        val prodRepo = mockk<ProductoRepository>(relaxed = true)
+        val movRepo = mockk<MovimientoRepository>(relaxed = true)
+        coEvery { prodRepo.obtenerPorCodigo("000") } returns null
+        coEvery { prodRepo.obtenerPorCodigo("780333") } returns Producto(
+            id = 4,
+            codigoBarras = "780333",
+            nombre = "Detergente",
+            precio = 7990.0,
+            stock = 8
+        )
+        val viewModel = AjusteViewModel(app, prodRepo, movRepo)
+
+        viewModel.registrar("000", "Entrada", 1, "", "Bodega")
+        advanceUntilIdle()
+        assertEquals(
+            "No existe un producto con el código 000",
+            viewModel.estado.value.error
+        )
+
+        viewModel.registrar("780333", "Tipo raro", 1, "", "Bodega")
+        advanceUntilIdle()
+        assertEquals("Tipo de movimiento no válido", viewModel.estado.value.error)
+        coVerify(exactly = 0) { prodRepo.actualizarStock(any(), any()) }
+    }
+
+    // =========================================================================
+    // Reposición y recuperación de contraseña
+    // =========================================================================
+
+    @Test
+    fun test08_reposicion_sumaStockYRegistraMovimientoDeAuditoria() = runTest {
+        val prodRepo = mockk<ProductoRepository>(relaxed = true)
+        val movRepo = mockk<MovimientoRepository>(relaxed = true)
+        val productoCritico = Producto(
+            id = 5,
+            codigoBarras = "780444",
+            nombre = "Agua 500ml",
+            precio = 790.0,
+            stock = 2,
+            stockMinimo = 10
+        )
+        coEvery { movRepo.registrar(any()) } returns 1L
+
+        val errorCantidad = ReposicionViewModel.validarCantidad("15")
+        val nuevoStock = ReposicionViewModel.ejecutarReposicion(
+            producto = productoCritico,
+            cantidad = 15,
+            motivo = "Reposición urgente por quiebre",
+            tienda = "Bodega Pudahuel (Central)",
+            productoRepo = prodRepo,
+            movimientoRepo = movRepo
+        )
+
+        assertNull(errorCantidad)
+        assertEquals(17, nuevoStock)
+        coVerify(exactly = 1) { prodRepo.actualizarStock(5, 17) }
+        coVerify(exactly = 1) {
+            movRepo.registrar(
+                match {
+                    it.tipo == ReposicionViewModel.TIPO_MOVIMIENTO_REPOSICION &&
+                        it.cantidad == 15
+                }
+            )
+        }
+    }
+
+    @Test
+    fun test09_recuperarPassword_conCorreoRegistrado_actualizaClave() = runTest {
+        val app = mockk<Application>(relaxed = true)
+        val userRepo = mockk<UsuarioRepository>(relaxed = true)
+        coEvery { userRepo.actualizarPassword("test2@bexai.cl", "9876") } returns true
+        val viewModel = RecuperarPasswordViewModel(app, userRepo)
+
+        viewModel.onEmailChange("test2@bexai.cl")
+        viewModel.onNuevaPasswordChange("9876")
+        viewModel.onConfirmarPasswordChange("9876")
+        viewModel.recuperar()
+        advanceUntilIdle()
+
+        assertTrue(viewModel.state.value.actualizado)
+        coVerify(exactly = 1) { userRepo.actualizarPassword("test2@bexai.cl", "9876") }
+    }
+
+    @Test
+    fun test10_tiendas_impideDesactivarLaUltimaSucursalActiva() {
+        val almacenamiento = mutableMapOf<String, Boolean>()
+        val context = mockk<Context>(relaxed = true)
+        val prefs = mockk<SharedPreferences>(relaxed = true)
+        val editor = mockk<SharedPreferences.Editor>(relaxed = true)
+        every { context.getSharedPreferences(any(), any()) } returns prefs
+        every { prefs.edit() } returns editor
+        every { prefs.getBoolean(any(), any()) } answers {
+            almacenamiento[firstArg()] ?: secondArg()
+        }
+        every { editor.putBoolean(any(), any()) } answers {
+            almacenamiento[firstArg()] = secondArg()
+            editor
+        }
+        every { editor.apply() } returns Unit
+
+        assertTrue(TiendaRepository.cambiarEstadoTienda(context, "T-02", false))
+        assertTrue(TiendaRepository.cambiarEstadoTienda(context, "T-03", false))
+        assertTrue(TiendaRepository.cambiarEstadoTienda(context, "T-04", false))
+        val intentoUltima = TiendaRepository.cambiarEstadoTienda(context, "T-01", false)
+
+        assertFalse(intentoUltima)
+        val activas = TiendaRepository.cargarTiendas(context).filter { it.habilitada }
+        assertEquals(1, activas.size)
+        assertEquals("T-01", activas.first().id)
+    }
+
+    // =========================================================================
+    // Repositorios Offline-First (cobertura de la capa de datos)
+    // =========================================================================
+
+    @Test
+    fun test11_productoRepository_sincronizaAltasYActualizacionesDesdeLaApi() = runTest {
+        val dao = mockk<ProductoDAO>(relaxed = true)
+        val api = mockk<ProductoApiService>()
+        coEvery { api.listarProductos() } returns Response.success(
+            listOf(
+                ProductoRemotoDto(
+                    codigoBarras = "111",
+                    nombre = "Nuevo",
+                    categoria = "General",
+                    precio = 1000.0,
+                    stock = 4,
+                    stockMinimo = 2
+                ),
+                ProductoRemotoDto(
+                    codigoBarras = "222",
+                    nombre = "Actualizado",
+                    categoria = "General",
+                    precio = 2000.0,
+                    stock = 8,
+                    stockMinimo = 3
+                )
+            )
+        )
+        coEvery { dao.obtenerPorCodigo("111") } returns null
+        coEvery { dao.obtenerPorCodigo("222") } returns Producto(
+            id = 7,
+            codigoBarras = "222",
+            nombre = "Viejo"
+        )
+        val repositorio = ProductoRepository(dao, api)
+
+        repositorio.sincronizarDesdeServidor()
+
+        coVerify(exactly = 1) {
+            dao.agregarProducto(match { it.codigoBarras == "111" && it.nombre == "Nuevo" })
+        }
+        coVerify(exactly = 1) {
+            dao.actualizarProducto(
+                match { it.id == 7 && it.codigoBarras == "222" && it.nombre == "Actualizado" }
+            )
+        }
+    }
+
+    @Test
+    fun test12_productoRepository_siLaApiFalla_mantieneElProductoLocal() = runTest {
+        val dao = mockk<ProductoDAO>(relaxed = true)
+        val api = mockk<ProductoApiService>()
+        coEvery { dao.agregarProducto(any()) } returns 10L
+        coEvery { api.crearProducto(any()) } throws IOException("sin red")
+        val repositorio = ProductoRepository(dao, api)
+
+        val idLocal = repositorio.insertar(
+            Producto(
+                codigoBarras = "780777",
+                nombre = "Café",
+                precio = 3990.0,
+                stock = 11
+            )
+        )
+
+        assertEquals(10L, idLocal)
+        coVerify(exactly = 1) { dao.agregarProducto(any()) }
+    }
+
+    @Test
+    fun test13_usuarioRepository_loginRemotoExitoso_sincronizaEnRoom() = runTest {
+        val dao = mockk<UsuarioDAO>(relaxed = true)
+        val api = mockk<UsuarioApiService>()
+        coEvery { api.login(any()) } returns Response.success(
+            UsuarioRemotoDto(
+                id = 1,
+                email = "test1@bexai.cl",
+                nombre = "Patricio Céspedes",
+                puesto = "Operador de Terreno",
+                rol = "Operador"
+            )
+        )
+        val repositorio = UsuarioRepository(dao, api)
+
+        val resultado = repositorio.autenticar(" TEST1@BEXAI.CL ", "1234")
+
+        assertTrue(resultado is ResultadoAutenticacion.Exito)
+        assertEquals("test1@bexai.cl", (resultado as ResultadoAutenticacion.Exito).usuario.email)
+        coVerify(exactly = 1) { api.login(LoginRequestDto("test1@bexai.cl", "1234")) }
+        coVerify(exactly = 1) { dao.guardarOActualizar(any()) }
+    }
+
+    @Test
+    fun test14_usuarioRepository_con401YUsuarioLocalIncorrecto_reportaPasswordIncorrecta() = runTest {
+        val dao = mockk<UsuarioDAO>(relaxed = true)
+        val api = mockk<UsuarioApiService>()
+        coEvery { api.login(any()) } returns Response.error(
+            401,
+            "{}".toResponseBody("application/json".toMediaType())
+        )
+        coEvery { dao.obtenerPorEmail("test1@bexai.cl") } returns Usuario(
+            email = "test1@bexai.cl",
+            nombre = "Patricio",
+            puesto = "Operador",
+            rol = "Operador",
+            password = "otra"
+        )
+        val repositorio = UsuarioRepository(dao, api)
+
+        val resultado = repositorio.autenticar("test1@bexai.cl", "1234")
+
+        assertEquals(ResultadoAutenticacion.PasswordIncorrecta, resultado)
+    }
+
+    @Test
+    fun test15_usuarioRepository_sinRed_usaElRespaldoLocal() = runTest {
+        val dao = mockk<UsuarioDAO>(relaxed = true)
+        val api = mockk<UsuarioApiService>()
+        coEvery { api.login(any()) } throws IOException("sin red")
+        coEvery { dao.obtenerPorEmail("test2@bexai.cl") } returns Usuario(
+            email = "test2@bexai.cl",
+            nombre = "Daniel",
+            puesto = "Bodega",
+            rol = "Bodega",
+            password = "1234"
+        )
+        val repositorio = UsuarioRepository(dao, api)
+
+        val resultado = repositorio.autenticar("test2@bexai.cl", "1234")
+
+        assertTrue(resultado is ResultadoAutenticacion.Exito)
+        assertEquals("test2@bexai.cl", (resultado as ResultadoAutenticacion.Exito).usuario.email)
+    }
+
+    @Test
+    fun test16_movimientoRepository_siLaApiFalla_igualGuardaEnRoom() = runTest {
+        val dao = mockk<MovimientoDAO>(relaxed = true)
+        val api = mockk<MovimientoApiService>()
+        coEvery { dao.agregarMovimiento(any()) } returns 42L
+        coEvery { api.registrarMovimiento(any()) } throws IOException("sin red")
+        val repositorio = MovimientoRepository(dao, api)
+        val movimiento = Movimiento(
+            codigoBarras = "780111",
+            tipo = "Entrada",
+            cantidad = 5,
+            motivo = "Prueba",
+            tienda = "Bodega"
+        )
+
+        val idLocal = repositorio.registrar(movimiento)
+
+        assertEquals(42L, idLocal)
+        coVerify(exactly = 1) { dao.agregarMovimiento(movimiento) }
+        val dto = slot<MovimientoRequestDto>()
+        coVerify(exactly = 1) { api.registrarMovimiento(capture(dto)) }
+        assertEquals(5, dto.captured.cantidad)
+    }
+
+    // =========================================================================
+    // Dashboard, reposición, historial y edición de perfil
+    // =========================================================================
+
+    @Test
+    fun test17_dashboard_instancia_exponeMetricasCriticosYActualizaDolar() = runTest {
+        val app = mockk<Application>(relaxed = true)
+        val prodRepo = mockk<ProductoRepository>(relaxed = true)
+        val productos = listOf(
+            Producto(id = 1, codigoBarras = "111", nombre = "Leche", precio = 1000.0, stock = 20, stockMinimo = 10),
+            Producto(id = 2, codigoBarras = "222", nombre = "Aceite", precio = 2000.0, stock = 2, stockMinimo = 5)
+        )
+        every { prodRepo.productos } returns flowOf(productos)
+        every { prodRepo.productosBajoStock() } returns flowOf(listOf(productos[1]))
+        var forzarRecibido: Boolean? = null
+
+        val viewModel = DashboardViewModel(app, prodRepo) { forzarRecibido = it }
+        val jobMetricas = launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.metricas.collect()
+        }
+        val jobCriticos = launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.productosCriticos.collect()
+        }
+        advanceUntilIdle()
+
+        assertEquals(2, viewModel.metricas.value.totalSkus)
+        assertEquals(1, viewModel.productosCriticos.value.size)
+        assertEquals(false, forzarRecibido)
+
+        viewModel.actualizarDolarObservado()
+        advanceUntilIdle()
+        assertEquals(true, forzarRecibido)
+
+        jobMetricas.cancel()
+        jobCriticos.cancel()
+    }
+
+    @Test
+    fun test18_reposicion_instancia_cargaProductoYConfirmaReposicion() = runTest {
+        val app = mockk<Application>(relaxed = true)
+        val prodRepo = mockk<ProductoRepository>(relaxed = true)
+        val movRepo = mockk<MovimientoRepository>(relaxed = true)
+        val producto = Producto(
+            id = 6,
+            codigoBarras = "780666",
+            nombre = "Té",
+            precio = 1500.0,
+            stock = 2,
+            stockMinimo = 5
+        )
+        coEvery { prodRepo.obtenerPorId(6) } returns producto
+        coEvery { movRepo.registrar(any()) } returns 1L
+        val viewModel = ReposicionViewModel(app, prodRepo, movRepo)
+
+        viewModel.cargarProducto(6)
+        advanceUntilIdle()
+        assertEquals(producto, viewModel.estado.value.producto)
+
+        viewModel.onCantidadChange("4")
+        viewModel.onMotivoChange("Reposición de prueba")
+        var exito = false
+        viewModel.confirmarReposicion("Bodega Pudahuel") { exito = true }
+        advanceUntilIdle()
+
+        assertTrue(exito)
+        assertTrue(viewModel.estado.value.confirmada)
+        assertEquals(6, viewModel.estado.value.producto?.stock?.plus(4))
+        coVerify(exactly = 1) { prodRepo.actualizarStock(6, 6) }
+        coVerify(exactly = 1) { movRepo.registrar(any()) }
+
+        viewModel.resetEstado()
+        assertFalse(viewModel.estado.value.confirmada)
+        assertFalse(viewModel.estado.value.cargando)
+    }
+
+    @Test
+    fun test19_reposicion_instancia_conCantidadInvalida_noEjecutaCambios() = runTest {
+        val app = mockk<Application>(relaxed = true)
+        val prodRepo = mockk<ProductoRepository>(relaxed = true)
+        val movRepo = mockk<MovimientoRepository>(relaxed = true)
+        coEvery { prodRepo.obtenerPorId(6) } returns Producto(
+            id = 6,
+            codigoBarras = "780666",
+            nombre = "Té",
+            stock = 2
+        )
+        val viewModel = ReposicionViewModel(app, prodRepo, movRepo)
+
+        viewModel.cargarProducto(6)
+        advanceUntilIdle()
+        viewModel.onCantidadChange("0")
+        viewModel.confirmarReposicion("Bodega") {}
+        advanceUntilIdle()
+
+        assertEquals(
+            "Ingrese una cantidad válida mayor a 0",
+            viewModel.estado.value.errorCantidad
+        )
+        coVerify(exactly = 0) { prodRepo.actualizarStock(any(), any()) }
+        coVerify(exactly = 0) { movRepo.registrar(any()) }
+    }
+
+    @Test
+    fun test20_reposicion_instancia_siFallaLaPersistencia_reportaMensaje() = runTest {
+        val app = mockk<Application>(relaxed = true)
+        val prodRepo = mockk<ProductoRepository>(relaxed = true)
+        val movRepo = mockk<MovimientoRepository>(relaxed = true)
+        coEvery { prodRepo.obtenerPorId(6) } returns Producto(
+            id = 6,
+            codigoBarras = "780666",
+            nombre = "Té",
+            stock = 2
+        )
+        coEvery { movRepo.registrar(any()) } returns 1L
+        coEvery { prodRepo.actualizarStock(6, 6) } throws RuntimeException("db caída")
+        val viewModel = ReposicionViewModel(app, prodRepo, movRepo)
+
+        viewModel.cargarProducto(6)
+        advanceUntilIdle()
+        viewModel.onCantidadChange("4")
+        viewModel.confirmarReposicion("Bodega") {}
+        advanceUntilIdle()
+
+        assertTrue(viewModel.estado.value.mensajeError.orEmpty().contains("Error al registrar reposición"))
+        assertFalse(viewModel.estado.value.confirmada)
+    }
+
+    @Test
+    fun test21_historial_filtraMovimientosPorCodigoOTipo() = runTest {
+        val app = mockk<Application>(relaxed = true)
+        val repo = mockk<MovimientoRepository>(relaxed = true)
+        val movimientos = listOf(
+            Movimiento(codigoBarras = "780111", tipo = "Entrada"),
+            Movimiento(codigoBarras = "780222", tipo = "Salida")
+        )
+        every { repo.movimientos } returns flowOf(movimientos)
+        val viewModel = HistorialViewModel(app, repo)
+        val job = launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.movimientos.collect()
+        }
+        advanceUntilIdle()
+
+        assertEquals(2, viewModel.movimientos.value.size)
+
+        viewModel.onFiltroChange("salida")
+        advanceUntilIdle()
+        assertEquals(1, viewModel.movimientos.value.size)
+        assertEquals("Salida", viewModel.movimientos.value.first().tipo)
+
+        viewModel.onFiltroChange("780111")
+        advanceUntilIdle()
+        assertEquals(1, viewModel.movimientos.value.size)
+        assertEquals("780111", viewModel.movimientos.value.first().codigoBarras)
+
+        viewModel.onFiltroChange("")
+        advanceUntilIdle()
+        assertEquals(2, viewModel.movimientos.value.size)
+        job.cancel()
+    }
+
+    @Test
+    fun test22_editarPerfil_validaciones_noPersistenCambiosInvalidos() = runTest {
+        val app = mockk<Application>(relaxed = true)
+        val repo = mockk<UsuarioRepository>(relaxed = true)
+        val viewModel = EditarPerfilViewModel(app, repo)
+
+        viewModel.inicializar("Ana Pérez", "Bodega")
+        assertEquals("Ana Pérez", viewModel.state.value.nombre)
+        assertEquals("Bodega", viewModel.state.value.rolSeleccionado)
+
+        viewModel.inicializar("Otro Nombre", "Gerencial")
+        assertEquals("Ana Pérez", viewModel.state.value.nombre)
+
+        viewModel.onNombreChange("A")
+        viewModel.onNuevaPasswordChange("12")
+        viewModel.onConfirmarPasswordChange("34")
+        var callbackEjecutado = false
+        viewModel.guardarCambios { _, _ -> callbackEjecutado = true }
+        advanceUntilIdle()
+
+        assertFalse(callbackEjecutado)
+        assertEquals("Ingrese al menos 3 caracteres", viewModel.state.value.errorNombre)
+        assertEquals("La contraseña debe tener mínimo 4 caracteres", viewModel.state.value.errorPassword)
+        assertEquals("Las contraseñas no coinciden", viewModel.state.value.errorConfirmarPassword)
+        coVerify(exactly = 0) { repo.actualizarPerfil(any(), any(), any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun test23_editarPerfil_cambioValido_persisteYNotifica() = runTest {
+        val app = mockk<Application>(relaxed = true)
+        val repo = mockk<UsuarioRepository>(relaxed = true)
+        coEvery {
+            repo.actualizarPerfil(any(), any(), any(), any(), any(), any())
+        } returns true
+        val viewModel = EditarPerfilViewModel(app, repo)
+
+        viewModel.inicializar("Ana Pérez", "Operador")
+        viewModel.onNombreChange("Ana María")
+        viewModel.onRolChange("Gerencial")
+        viewModel.onNuevaPasswordChange("clave123")
+        viewModel.onConfirmarPasswordChange("clave123")
+        var callback: Pair<String, String>? = null
+        viewModel.guardarCambios { nombre, puesto -> callback = nombre to puesto }
+        advanceUntilIdle()
+
+        assertEquals("Ana María" to "Gerencial", callback)
+        assertTrue(viewModel.state.value.guardadoExitoso)
+        assertTrue(viewModel.state.value.mensajeResumen.contains("Contraseña actualizada"))
+
+        viewModel.consumirGuardadoExitoso()
+        assertFalse(viewModel.state.value.guardadoExitoso)
+    }
+
+    @Test
+    fun test24_editarPerfil_sinPassword_yConErrorDeRed_igualCompletaLaSesion() = runTest {
+        val app = mockk<Application>(relaxed = true)
+        val repo = mockk<UsuarioRepository>(relaxed = true)
+        coEvery {
+            repo.actualizarPerfil(any(), any(), any(), any(), any(), any())
+        } throws IOException("sin red")
+        val viewModel = EditarPerfilViewModel(app, repo)
+
+        viewModel.inicializar("Luis Soto", "Bodega")
+        viewModel.onNombreChange("Luis Pérez")
+        var callback: Pair<String, String>? = null
+        viewModel.guardarCambios { nombre, puesto -> callback = nombre to puesto }
+        advanceUntilIdle()
+
+        assertEquals("Luis Pérez" to "Encargado de Bodega", callback)
+        assertTrue(viewModel.state.value.guardadoExitoso)
+        assertFalse(viewModel.state.value.mensajeResumen.contains("Contraseña actualizada"))
+    }
+
+    // =========================================================================
+    // API externa y tiendas
+    // =========================================================================
+
+    @Test
+    fun test25_apiExterna_cargaDolarYReutilizaCache() = runTest {
+        CurrencyExchangeProvider.cargarDolar(
+            forzar = true,
+            servicio = servicioDolar(950.0)
+        )
+
+        assertEquals(950.0, CurrencyExchangeProvider.estado.value.valorDolar, 0.0)
+        assertTrue(CurrencyExchangeProvider.estado.value.esDatoEnVivo)
+        assertEquals("2026-12-05", CurrencyExchangeProvider.estado.value.fecha)
+        assertTrue(CurrencyExchangeProvider.estado.value.mensajeEstado.contains("En vivo"))
+
+        CurrencyExchangeProvider.cargarDolar(
+            forzar = false,
+            servicio = servicioConError()
+        )
+
+        assertTrue(CurrencyExchangeProvider.estado.value.esDatoEnVivo)
+    }
+
+    @Test
+    fun test26_apiExterna_manejaRespuestaVaciaYErrorDeRed() = runTest {
+        CurrencyExchangeProvider.cargarDolar(
+            forzar = true,
+            servicio = servicioDolar(null)
+        )
+
+        assertFalse(CurrencyExchangeProvider.estado.value.esDatoEnVivo)
+        assertEquals(
+            "Sin datos recientes · Valor referencial",
+            CurrencyExchangeProvider.estado.value.mensajeEstado
+        )
+
+        CurrencyExchangeProvider.cargarDolar(
+            forzar = true,
+            servicio = servicioConError()
+        )
+
+        assertFalse(CurrencyExchangeProvider.estado.value.esDatoEnVivo)
+        assertTrue(CurrencyExchangeProvider.estado.value.mensajeEstado.startsWith("Sin conexión"))
+    }
+
+    @Test
+    fun test27_tiendas_sincronizaDesdeApiYUsaFallbackLocal() = runTest {
+        val context = contextoConPrefs()
+        val api = mockk<UsuarioApiService>()
+        coEvery { api.listarTiendas() } returns Response.success(
+            listOf(
+                TiendaRemotaDto(
+                    id = "T-99",
+                    nombre = "Tienda Remota",
+                    direccion = "Calle 1",
+                    tipo = "Retail",
+                    habilitada = true
+                )
+            )
+        )
+
+        val remotas = TiendaRepository.sincronizarDesdeServidor(context, api)
+        assertEquals(1, remotas.size)
+        assertEquals("T-99", remotas.first().id)
+
+        coEvery { api.listarTiendas() } returns Response.success(emptyList())
+        val fallback = TiendaRepository.sincronizarDesdeServidor(context, api)
+        assertEquals(4, fallback.size)
+
+        coEvery { api.listarTiendas() } throws IOException("sin red")
+        val fallbackError = TiendaRepository.sincronizarDesdeServidor(context, api)
+        assertEquals(4, fallbackError.size)
+    }
+
+    @Test
+    fun test28_tiendas_cambiaEstadoRemotoYResuelveTiendaActiva() = runTest {
+        val context = contextoConPrefs()
+        val api = mockk<UsuarioApiService>()
+        coEvery { api.actualizarTienda(any(), any()) } returns Response.success(
+            TiendaRemotaDto(id = "T-02", habilitada = false)
+        )
+        coEvery { api.listarTiendas() } returns Response.success(
+            listOf(TiendaRemotaDto(id = "T-02", nombre = "Sucursal Santiago Centro", habilitada = false))
+        )
+
+        val permitido = TiendaRepository.cambiarEstadoTiendaRemoto(
+            context = context,
+            id = "T-02",
+            nuevoEstado = false,
+            api = api
+        )
+
+        assertTrue(permitido)
+        coVerify(exactly = 1) { api.actualizarTienda("T-02", any()) }
+        TiendaRepository.cargarTiendas(context)
+        assertEquals(
+            "Bodega Pudahuel (Central)",
+            TiendaRepository.obtenerTiendaActivaValida(context, "Sucursal Santiago Centro")
+        )
+    }
+
+    @Test
+    fun test29_tiendas_siFallaLaApiMantieneElCambioLocal() = runTest {
+        val context = contextoConPrefs()
+        val api = mockk<UsuarioApiService>()
+        coEvery { api.actualizarTienda(any(), any()) } throws IOException("sin red")
+
+        val permitido = TiendaRepository.cambiarEstadoTiendaRemoto(
+            context = context,
+            id = "T-02",
+            nuevoEstado = false,
+            api = api
+        )
+
+        assertTrue(permitido)
+        assertEquals(
+            "Bodega Pudahuel (Central)",
+            TiendaRepository.obtenerTiendaActivaValida(context, "Sucursal Santiago Centro")
+        )
+    }
+
+    // =========================================================================
+    // Flujos adicionales de producto, ajuste y recuperación
+    // =========================================================================
+
+    @Test
+    fun test30_productoViewModel_cargaEdicionDetalleYRegistraConteo() = runTest {
+        val app = mockk<Application>(relaxed = true)
+        val prodRepo = mockk<ProductoRepository>(relaxed = true)
+        val movRepo = mockk<MovimientoRepository>(relaxed = true)
+        every { prodRepo.productos } returns flowOf(emptyList())
+        every { prodRepo.productosBajoStock() } returns flowOf(emptyList())
+        val producto = Producto(
+            id = 5,
+            codigoBarras = "780555",
+            nombre = "Detergente",
+            categoria = "Limpieza",
+            precio = 7990.0,
+            stock = 10,
+            stockMinimo = 5
+        )
+        coEvery { prodRepo.obtenerPorId(5) } returns producto
+        coEvery { movRepo.registrar(any()) } returns 1L
+        val viewModel = ProductoViewModel(app, prodRepo, movRepo)
+
+        viewModel.cargarParaEditar(5)
+        advanceUntilIdle()
+        assertEquals("Detergente", viewModel.form.value.nombre)
+        assertEquals("7990.0", viewModel.form.value.precio)
+
+        viewModel.cargarDetalle(5)
+        advanceUntilIdle()
+        assertEquals(5, viewModel.detalle.value?.id)
+
+        viewModel.registrarConteo(5, "7", "Bodega", "Conteo físico")
+        advanceUntilIdle()
+
+        assertNull(viewModel.conteoError.value)
+        assertTrue(viewModel.conteoGuardado.value)
+        assertEquals(7, viewModel.detalle.value?.stock)
+        coVerify(exactly = 1) { prodRepo.actualizarStock(5, 7) }
+        coVerify(exactly = 1) {
+            movRepo.registrar(match { it.tipo == "Conteo" && it.cantidad == -3 })
+        }
+
+        viewModel.consumirConteoGuardado()
+        assertFalse(viewModel.conteoGuardado.value)
+    }
+
+    @Test
+    fun test31_productoViewModel_conteoInvalidoEliminaYSincroniza() = runTest {
+        val app = mockk<Application>(relaxed = true)
+        val prodRepo = mockk<ProductoRepository>(relaxed = true)
+        val movRepo = mockk<MovimientoRepository>(relaxed = true)
+        every { prodRepo.productos } returns flowOf(emptyList())
+        every { prodRepo.productosBajoStock() } returns flowOf(emptyList())
+        val viewModel = ProductoViewModel(app, prodRepo, movRepo)
+
+        viewModel.registrarConteo(5, "abc", "Bodega", "Conteo")
+        assertEquals("Ingrese un conteo válido (0 o más)", viewModel.conteoError.value)
+        viewModel.limpiarErrorConteo()
+        assertNull(viewModel.conteoError.value)
+
+        val producto = Producto(id = 5, codigoBarras = "780555", nombre = "Detergente")
+        viewModel.eliminar(producto)
+        advanceUntilIdle()
+        coVerify(exactly = 1) { prodRepo.eliminar(producto) }
+
+        viewModel.sincronizarCatalogo()
+        advanceUntilIdle()
+        coVerify(atLeast = 1) { prodRepo.sincronizarDesdeServidor() }
+
+        viewModel.onBusquedaChange("detergente")
+        assertEquals("detergente", viewModel.busqueda.value)
+        viewModel.limpiarFormulario()
+        assertEquals("", viewModel.form.value.nombre)
+    }
+
+    @Test
+    fun test32_ajuste_rechazaCantidadesInvalidasYCapturaExcepcion() = runTest {
+        val app = mockk<Application>(relaxed = true)
+        val prodRepo = mockk<ProductoRepository>(relaxed = true)
+        val movRepo = mockk<MovimientoRepository>(relaxed = true)
+        coEvery { prodRepo.obtenerPorCodigo("780111") } throws RuntimeException("db caída")
+        val viewModel = AjusteViewModel(app, prodRepo, movRepo)
+
+        viewModel.registrar("780111", "Entrada", 0, "", "Bodega")
+        assertEquals("Ingrese una cantidad válida mayor a 0", viewModel.estado.value.error)
+
+        viewModel.registrar("780111", "Ajuste / Conteo", -1, "", "Bodega")
+        assertEquals("Ingrese una cantidad válida (0 o más)", viewModel.estado.value.error)
+
+        viewModel.registrar("780111", "Entrada", 1, "", "Bodega")
+        advanceUntilIdle()
+        assertTrue(
+            viewModel.estado.value.error.orEmpty().contains("No se pudo registrar el ajuste")
+        )
+    }
+
+    @Test
+    fun test33_recuperarPassword_validaCamposYUsuarioInexistente() = runTest {
+        val app = mockk<Application>(relaxed = true)
+        val repo = mockk<UsuarioRepository>(relaxed = true)
+        val viewModel = RecuperarPasswordViewModel(app, repo)
+
+        viewModel.recuperar()
+        assertEquals("El correo es obligatorio", viewModel.state.value.errorEmail)
+        assertEquals("La nueva contraseña es obligatoria", viewModel.state.value.errorPassword)
+        assertEquals("Confirme la nueva contraseña", viewModel.state.value.errorConfirmar)
+
+        viewModel.onEmailChange("noexiste@bexai.cl")
+        viewModel.onNuevaPasswordChange("1234")
+        viewModel.onConfirmarPasswordChange("1234")
+        coEvery { repo.actualizarPassword("noexiste@bexai.cl", "1234") } returns false
+        viewModel.recuperar()
+        advanceUntilIdle()
+
+        assertEquals(
+            "No existe una cuenta registrada con este correo",
+            viewModel.state.value.errorEmail
+        )
+        assertFalse(viewModel.state.value.actualizado)
+
+        viewModel.consumirActualizado()
+        assertEquals("", viewModel.state.value.email)
+    }
+
+    // =========================================================================
+    // Cobertura adicional de repositorios
+    // =========================================================================
+
+    @Test
+    fun test34_productoRepository_operacionesCrudYBusqueda() = runTest {
+        val dao = mockk<ProductoDAO>(relaxed = true)
+        val api = mockk<ProductoApiService>()
+        val producto = Producto(
+            id = 5,
+            codigoBarras = "780555",
+            nombre = "Detergente",
+            categoria = "Limpieza",
+            precio = 7990.0,
+            stock = 10
+        )
+        val remoto = ProductoRemotoDto(
+            id = 8,
+            codigoBarras = "780555",
+            nombre = "Detergente",
+            categoria = "Limpieza",
+            precio = 7990.0,
+            stock = 10,
+            stockMinimo = 5
+        )
+        coEvery { dao.obtenerPorId(5) } returns producto
+        coEvery { dao.obtenerPorCodigo("780555") } returns producto
+        every { dao.listarProductosOrdenados() } returns flowOf(listOf(producto))
+        every { dao.buscarPorNombre("detergente") } returns flowOf(listOf(producto))
+        every { dao.buscarPorNombre("") } returns flowOf(listOf(producto))
+        coEvery { api.obtenerProductoPorCodigo("780555") } returns Response.success(remoto)
+        coEvery { api.actualizarProducto(8, any()) } returns Response.success(remoto)
+        coEvery { api.actualizarStock(8, any()) } returns Response.success(remoto)
+        coEvery { api.eliminarProducto(8) } returns Response.success(Unit)
+        val repositorio = ProductoRepository(dao, api)
+
+        assertEquals(1, repositorio.buscar("detergente").first().size)
+        assertEquals(1, repositorio.buscar("").first().size)
+        assertEquals(producto, repositorio.obtenerPorId(5))
+        assertEquals(producto, repositorio.obtenerPorCodigo(" 780555 "))
+
+        repositorio.actualizar(producto)
+        coVerify(exactly = 1) { dao.actualizarProducto(producto) }
+        coVerify(exactly = 1) { api.actualizarProducto(8, any()) }
+
+        repositorio.actualizarStock(5, 20)
+        coVerify(exactly = 1) { dao.actualizarStock(5, 20) }
+        coVerify(exactly = 1) { api.actualizarStock(8, any()) }
+
+        repositorio.eliminar(producto)
+        coVerify(exactly = 1) { dao.eliminarProducto(producto) }
+        coVerify(exactly = 1) { api.eliminarProducto(8) }
+    }
+
+    @Test
+    fun test35_productoRepository_insertaYResuelveConflicto409() = runTest {
+        val dao = mockk<ProductoDAO>(relaxed = true)
+        val api = mockk<ProductoApiService>()
+        val producto = Producto(
+            id = 0,
+            codigoBarras = "780555",
+            nombre = "Detergente",
+            precio = 7990.0,
+            stock = 10
+        )
+        val remoto = ProductoRemotoDto(id = 8, codigoBarras = "780555", nombre = "Detergente")
+        coEvery { dao.agregarProducto(any()) } returns 3L
+        coEvery { api.crearProducto(any()) } returns Response.error(
+            409,
+            "{}".toResponseBody("application/json".toMediaType())
+        )
+        coEvery { api.obtenerProductoPorCodigo("780555") } returns Response.success(remoto)
+        coEvery { api.actualizarProducto(8, any()) } returns Response.success(remoto)
+        val repositorio = ProductoRepository(dao, api)
+
+        val idLocal = repositorio.insertar(producto)
+
+        assertEquals(3L, idLocal)
+        coVerify(exactly = 1) { api.actualizarProducto(8, any()) }
+    }
+
+    @Test
+    fun test36_productoRepository_sembrarYErroresDeSincronizacion() = runTest {
+        val dao = mockk<ProductoDAO>(relaxed = true)
+        val api = mockk<ProductoApiService>()
+        coEvery { dao.contarProductos() } returns 0
+        coEvery { api.listarProductos() } returns Response.error(
+            500,
+            "{}".toResponseBody("application/json".toMediaType())
+        )
+        val repositorio = ProductoRepository(dao, api)
+
+        repositorio.sembrarSiVacio()
+        coVerify(exactly = 6) { dao.agregarProducto(any()) }
+
+        repositorio.sincronizarDesdeServidor()
+        coEvery { api.listarProductos() } throws IOException("sin red")
+        repositorio.sincronizarDesdeServidor()
+    }
+
+    @Test
+    fun test37_usuarioRepository_obtenerPorEmailLocalYRemoto() = runTest {
+        val dao = mockk<UsuarioDAO>(relaxed = true)
+        val api = mockk<UsuarioApiService>()
+        val local = Usuario(
+            email = "test1@bexai.cl",
+            nombre = "Patricio",
+            puesto = "Operador",
+            rol = "Operador",
+            password = "1234"
+        )
+        coEvery { dao.obtenerPorEmail("test1@bexai.cl") } returns local
+        coEvery { dao.obtenerPorEmail("remoto@bexai.cl") } returns null
+        coEvery { api.obtenerUsuarioPorEmail("remoto@bexai.cl") } returns Response.success(
+            UsuarioRemotoDto(
+                id = 2,
+                email = "remoto@bexai.cl",
+                nombre = "Remoto",
+                puesto = "Bodega",
+                rol = "Bodega"
+            )
+        )
+        coEvery { dao.obtenerPorEmail("error@bexai.cl") } returns null
+        coEvery { api.obtenerUsuarioPorEmail("error@bexai.cl") } throws IOException("sin red")
+        val repositorio = UsuarioRepository(dao, api)
+
+        assertEquals(local, repositorio.obtenerPorEmail(" TEST1@BEXAI.CL "))
+        assertEquals("remoto@bexai.cl", repositorio.obtenerPorEmail("remoto@bexai.cl")?.email)
+        assertNull(repositorio.obtenerPorEmail("error@bexai.cl"))
+    }
+
+    @Test
+    fun test38_usuarioRepository_registrarYActualizarPassword() = runTest {
+        val dao = mockk<UsuarioDAO>(relaxed = true)
+        val api = mockk<UsuarioApiService>()
+        val remoto = UsuarioRemotoDto(
+            id = 3,
+            email = "nuevo@bexai.cl",
+            nombre = "Nuevo",
+            puesto = "Operador",
+            rol = "Operador"
+        )
+        coEvery { api.registrarUsuario(any()) } returns Response.success(remoto)
+        coEvery { api.recuperarPassword(any()) } returns Response.success(remoto)
+        coEvery { dao.actualizarPassword("nuevo@bexai.cl", "9999") } returns 1
+        coEvery { dao.actualizarPassword("offline@bexai.cl", "9999") } returns 0
+        val repositorio = UsuarioRepository(dao, api)
+
+        repositorio.registrar(
+            Usuario(
+                email = " NUEVO@BEXAI.CL ",
+                nombre = "Nuevo",
+                puesto = "Operador",
+                rol = "Operador",
+                password = "1234"
+            )
+        )
+        coVerify(exactly = 1) {
+            dao.guardarOActualizar(match { it.email == "nuevo@bexai.cl" })
+        }
+        coVerify(exactly = 1) { api.registrarUsuario(any()) }
+
+        assertTrue(repositorio.actualizarPassword(" NUEVO@BEXAI.CL ", "9999"))
+        coVerify(exactly = 1) { dao.actualizarPassword("nuevo@bexai.cl", "9999") }
+
+        coEvery { api.recuperarPassword(any()) } throws IOException("sin red")
+        assertFalse(repositorio.actualizarPassword("offline@bexai.cl", "9999"))
+    }
+
+    @Test
+    fun test39_usuarioRepository_actualizarPerfilYSembrarUsuarios() = runTest {
+        val dao = mockk<UsuarioDAO>(relaxed = true)
+        val api = mockk<UsuarioApiService>()
+        coEvery {
+            dao.actualizarPerfil(any(), any(), any(), any(), any(), any())
+        } returns 1
+        coEvery { api.listarUsuarios() } returns Response.success(
+            listOf(
+                UsuarioRemotoDto(
+                    id = 9,
+                    email = "ana@bexai.cl",
+                    nombre = "Ana",
+                    puesto = "Bodega",
+                    rol = "Bodega"
+                )
+            )
+        )
+        coEvery { api.actualizarPerfil(any(), any()) } returns Response.success(
+            UsuarioRemotoDto(id = 9)
+        )
+        coEvery { dao.contarUsuarios() } returns 0
+        val repositorio = UsuarioRepository(dao, api)
+
+        val actualizado = repositorio.actualizarPerfil(
+            nombreOriginal = "Ana",
+            rolOriginal = "Bodega",
+            nuevoNombre = "Ana María",
+            nuevoPuesto = "Gerencial",
+            nuevoRol = "Gerencial",
+            nuevaPassword = "clave123"
+        )
+
+        assertTrue(actualizado)
+        coVerify(exactly = 1) { api.actualizarPerfil(9, any()) }
+
+        repositorio.sembrarSiVacio()
+        coVerify(exactly = 1) { dao.insertarTodos(any()) }
+    }
+
+    @Test
+    fun test40_usuarioRepository_autenticar401SinUsuarioYOfflineIncorrecto() = runTest {
+        val dao = mockk<UsuarioDAO>(relaxed = true)
+        val api = mockk<UsuarioApiService>()
+        coEvery { api.login(any()) } returns Response.error(
+            401,
+            "{}".toResponseBody("application/json".toMediaType())
+        )
+        coEvery { dao.obtenerPorEmail("desconocido@bexai.cl") } returns null
+        val repositorio = UsuarioRepository(dao, api)
+
+        assertEquals(
+            ResultadoAutenticacion.UsuarioNoRegistrado,
+            repositorio.autenticar("desconocido@bexai.cl", "1234")
+        )
+
+        coEvery { api.login(any()) } throws IOException("sin red")
+        coEvery { dao.obtenerPorEmail("test1@bexai.cl") } returns Usuario(
+            email = "test1@bexai.cl",
+            nombre = "Patricio",
+            puesto = "Operador",
+            rol = "Operador",
+            password = "otra"
+        )
+
+        assertEquals(
+            ResultadoAutenticacion.PasswordIncorrecta,
+            repositorio.autenticar("test1@bexai.cl", "1234")
+        )
+    }
+
+    // =========================================================================
+    // Helpers de prueba
+    // =========================================================================
+
+    private fun servicioDolar(valor: Double?): ExternalCurrencyApiService =
+        object : ExternalCurrencyApiService {
+            override suspend fun obtenerDolarObservado(): MindicadorDolarResponse {
+                return MindicadorDolarResponse(
+                    serie = if (valor == null) {
+                        emptyList()
+                    } else {
+                        listOf(
+                            MindicadorSerieDto(
+                                fecha = "2026-12-05T12:00:00.000Z",
+                                valor = valor
+                            )
+                        )
+                    }
+                )
+            }
+        }
+
+    private fun servicioConError(): ExternalCurrencyApiService =
+        object : ExternalCurrencyApiService {
+            override suspend fun obtenerDolarObservado(): MindicadorDolarResponse {
+                throw IOException("sin red")
+            }
+        }
+
+    private fun contextoConPrefs(
+        estados: MutableMap<String, Boolean> = mutableMapOf()
+    ): Context {
+        val context = mockk<Context>(relaxed = true)
+        val prefs = mockk<SharedPreferences>(relaxed = true)
+        val editor = mockk<SharedPreferences.Editor>(relaxed = true)
+        every { context.getSharedPreferences(any(), any()) } returns prefs
+        every { prefs.edit() } returns editor
+        every { prefs.getBoolean(any(), any()) } answers {
+            estados[firstArg()] ?: secondArg()
+        }
+        every { editor.putBoolean(any(), any()) } answers {
+            estados[firstArg()] = secondArg()
+            editor
+        }
+        every { editor.apply() } returns Unit
+        return context
+    }
+}

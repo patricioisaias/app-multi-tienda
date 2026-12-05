@@ -1,6 +1,6 @@
 # Backend de Microservicios — MultiTienda BexAI (`DSY1105`)
 
-Esta carpeta contiene los **3 microservicios Spring Boot** desarrollados por el equipo, cada uno con su propia base de datos relacional **H2 persistente en disco** y sus endpoints REST JSON para consumo desde la app Android mediante **Retrofit**.
+Esta carpeta contiene los **3 microservicios Spring Boot** desarrollados por el equipo, cada uno con su propia base de datos relacional **H2 persistente en disco en local** (y **H2 en memoria** en el perfil `render`) y sus endpoints REST JSON para consumo desde la app Android mediante **Retrofit**.
 
 ---
 
@@ -13,6 +13,25 @@ Esta carpeta contiene los **3 microservicios Spring Boot** desarrollados por el 
 | **`ms-movimientos`** | Angelo Ponce | `8083` | Gradle (`gradlew.bat`) | `./data/movimientosdb` | `/api/movimientos` (historial, registro) y `/api/alertas/quiebres` |
 
 ---
+
+## Despliegue en Render (Docker + H2 en memoria)
+
+Cada microservicio incluye un `Dockerfile` multi-stage listo para Render:
+
+| Servicio | Root Directory | Perfil | Endpoint de salud |
+| :--- | :--- | :--- | :--- |
+| `multitienda-usuarios` | `backend-microservicios/ms-usuarios` | `render` | `/api/usuarios` |
+| `multitienda-productos` | `backend-microservicios/ms-productos` | `render` | `/api/productos` |
+| `multitienda-movimientos` | `backend-microservicios/ms-movimientos` | `render` | `/api/movimientos` |
+
+* Render inyecta la variable `PORT`; no se debe fijar manualmente.
+* El perfil `render` usa H2 **en memoria** y vuelve a sembrar los datos al arrancar.
+* En local se mantiene H2 persistente en archivo.
+* El blueprint [`render.yaml`](../render.yaml) permite crear los 3 servicios de una vez.
+* Guía completa: [`docs/RENDER_DESPLIEGUE.md`](../docs/RENDER_DESPLIEGUE.md).
+
+---
+
 
 ## Cómo Levantar los 3 Microservicios en 1 Clic
 

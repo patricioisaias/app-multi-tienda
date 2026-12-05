@@ -24,10 +24,15 @@ data class ReposicionUiState(
     val mensajeError: String? = null
 )
 
-class ReposicionViewModel(application: Application) : AndroidViewModel(application) {
-
-    private val productoRepo = ProductoRepository(AppDatabase.getDatabase(application).productoDAO())
-    private val movimientoRepo = MovimientoRepository(AppDatabase.getDatabase(application).movimientoDAO())
+class ReposicionViewModel @JvmOverloads constructor(
+    application: Application,
+    private val productoRepo: ProductoRepository = ProductoRepository(
+        AppDatabase.getDatabase(application).productoDAO()
+    ),
+    private val movimientoRepo: MovimientoRepository = MovimientoRepository(
+        AppDatabase.getDatabase(application).movimientoDAO()
+    )
+) : AndroidViewModel(application) {
 
     private val _estado = MutableStateFlow(ReposicionUiState())
     val estado: StateFlow<ReposicionUiState> = _estado.asStateFlow()

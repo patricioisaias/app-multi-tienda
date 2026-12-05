@@ -20,6 +20,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.multitienda.modelo.ProductoFormModel
@@ -61,12 +62,16 @@ fun ProductoFormulario(
                 modifier = Modifier.weight(1f),
                 isError = form.errorCodigoBarras != null,
                 errorMessage = form.errorCodigoBarras,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                testTag = "producto_codigo"
             )
 
             if (onEscanearCodigo != null) {
                 Spacer(modifier = Modifier.width(8.dp))
-                OutlinedButton(onClick = onEscanearCodigo) {
+                OutlinedButton(
+                    onClick = onEscanearCodigo,
+                    modifier = Modifier.testTag("producto_escanear")
+                ) {
                     Icon(
                         imageVector = Icons.Default.QrCodeScanner,
                         contentDescription = "Escanear código de barras"
@@ -82,7 +87,8 @@ fun ProductoFormulario(
             onValueChange = onNombreChange,
             label = "Nombre del producto",
             isError = form.errorNombre != null,
-            errorMessage = form.errorNombre
+            errorMessage = form.errorNombre,
+            testTag = "producto_nombre"
         )
 
         CustomTextField(
@@ -90,7 +96,8 @@ fun ProductoFormulario(
             onValueChange = onCategoriaChange,
             label = "Categoría",
             isError = form.errorCategoria != null,
-            errorMessage = form.errorCategoria
+            errorMessage = form.errorCategoria,
+            testTag = "producto_categoria"
         )
 
         CustomTextField(
@@ -99,7 +106,8 @@ fun ProductoFormulario(
             label = "Precio",
             isError = form.errorPrecio != null,
             errorMessage = form.errorPrecio,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            testTag = "producto_precio"
         )
 
         CustomTextField(
@@ -108,7 +116,8 @@ fun ProductoFormulario(
             label = "Stock actual",
             isError = form.errorStock != null,
             errorMessage = form.errorStock,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            testTag = "producto_stock"
         )
 
         CustomTextField(
@@ -117,7 +126,8 @@ fun ProductoFormulario(
             label = "Stock mínimo",
             isError = form.errorStockMinimo != null,
             errorMessage = form.errorStockMinimo,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            testTag = "producto_stock_minimo"
         )
 
         Spacer(modifier = Modifier.height(24.dp))
@@ -125,14 +135,17 @@ fun ProductoFormulario(
         BotonAccion(
             texto = "Guardar",
             isLoading = form.guardando,
-            onClick = onGuardar
+            onClick = onGuardar,
+            modifier = Modifier.testTag("producto_guardar")
         )
 
         Spacer(modifier = Modifier.height(8.dp))
 
         OutlinedButton(
             onClick = onVolver,
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("producto_volver")
         ) {
             Text("Volver")
         }

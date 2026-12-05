@@ -4,7 +4,7 @@
 > **Asignatura:** `DSY1105` — Desarrollo de Aplicaciones Móviles (Evaluación Final Transversal)  
 > **Caso:** BexAI — Inventario Descentralizado Multi-Tienda y Bodegas  
 > **Arquitectura:** MVVM (*Model - View - ViewModel*) + *Repository Pattern (Offline-First)* + *Single-Activity* + POO Polimórfico + 3 Microservicios Spring Boot  
-> **Tecnologías:** Kotlin `2.2.10`, Jetpack Compose (Material 3), Room 3 (SQLite), Retrofit `2.11.0`, OkHttp `4.12.0`, CameraX, Google ML Kit Barcode Scanning, Android Vibrator / VibratorManager API, JUnit 4 + MockK `1.13.13`, Spring Boot (Java `17` + JPA + H2).
+> **Tecnologías:** Kotlin `2.2.10`, Jetpack Compose (Material 3), Room 3 (SQLite), Retrofit `2.11.0`, OkHttp `4.12.0`, CameraX, Google ML Kit Barcode Scanning, Android Vibrator / VibratorManager API, JUnit 4 + MockK `1.13.13` + Robolectric `4.17` + JaCoCo, Spring Boot (Java `17` + JPA + H2), Docker / Render.
 
 ---
 
@@ -33,7 +33,7 @@ La aplicación cuenta con **4 roles de usuario con privilegios diferenciados** g
 
 ## Microservicios Backend Propios y Endpoints (`IE 3.1.2`)
 
-El proyecto incluye **3 microservicios Spring Boot autónomos** en `backend-microservicios/`, cada uno con su base de datos relacional **H2 persistente en disco** y pruebas de integración `MockMvc`:
+El proyecto incluye **3 microservicios Spring Boot autónomos** en `backend-microservicios/`, con **H2 persistente en disco en local** (H2 en memoria bajo el perfil `render`) y pruebas de integración `MockMvc`:
 
 | Microservicio | Puerto | Responsable | Endpoints REST Expuestos | Consola H2 |
 | :--- | :---: | :--- | :--- | :--- |
@@ -44,6 +44,32 @@ El proyecto incluye **3 microservicios Spring Boot autónomos** en `backend-micr
 > **Arranque en 1 clic:** Haz doble clic en [`backend-microservicios/iniciar-microservicios.bat`](backend-microservicios/iniciar-microservicios.bat) (o ejecuta `.\backend-microservicios\iniciar-microservicios.ps1`). El script levanta los 3 microservicios en ventanas separadas y, si tienes un celular físico conectado por cable USB, ejecuta automáticamente `adb reverse` para los puertos `8081`, `8082` y `8083`.
 
 ---
+
+## Backend en Render para la Demo (`release`)
+
+Para la presentación con **celular + backend en la nube**, los 3 microservicios se
+despliegan como **Render Web Services (Docker)** con H2 en memoria y puerto
+dinámico. Los Dockerfiles y el blueprint [`render.yaml`](render.yaml) ya están en
+el repositorio.
+
+| Servicio | URL por defecto | Root Directory |
+| :--- | :--- | :--- |
+| `ms-usuarios` | `https://multitienda-usuarios.onrender.com` | `backend-microservicios/ms-usuarios` |
+| `ms-productos` | `https://multitienda-productos.onrender.com` | `backend-microservicios/ms-productos` |
+| `ms-movimientos` | `https://multitienda-movimientos.onrender.com` | `backend-microservicios/ms-movimientos` |
+
+* **Build `debug`:** usa automáticamente el backend local (`10.0.2.2` o
+  `127.0.0.1` con `adb reverse`).
+* **Build `release`:** usa las URLs HTTPS de Render compiladas en `BuildConfig`.
+* Si tus servicios tienen otro nombre, recompila el APK con
+  `-PMULTITIENDA_USUARIOS_URL=...`, `-PMULTITIENDA_PRODUCTOS_URL=...` y
+  `-PMULTITIENDA_MOVIMIENTOS_URL=...`.
+
+La guía paso a paso, verificación de endpoints y solución de problemas está en
+[`docs/RENDER_DESPLIEGUE.md`](docs/RENDER_DESPLIEGUE.md).
+
+---
+
 
 ## API Externa Pública Consumida vía Retrofit (`IE 3.1.3`)
 
@@ -65,27 +91,45 @@ El proyecto incluye **3 microservicios Spring Boot autónomos** en `backend-micr
 
 ---
 
-## Pruebas Unitarias y Verificación (`IE 3.2.1` — 10 Tests Aprobados)
+## Pruebas Unitarias y Cobertura (`IE 3.2.1` — 68 Tests, ≥ 80%)
 
-La app cuenta con **10 pruebas unitarias clave, variadas y fáciles de explicar** organizadas en **3 suites por dominio** (`JUnit 4 + MockK 1.13.13 + Coroutines Test 1.9.0`), cubriendo POO, Auth, Catálogo, Ajustes, Recuperación de Clave, Dashboard, API Externa y Reposición:
+La app cuenta con **68 pruebas automatizadas** organizadas en **4 suites**, cada
+una adaptada de las técnicas de los ejemplos entregados:
 
-| Suite de Pruebas | Cantidad | Cobertura Principal (Tests `01` al `10`) |
+| Suite | Tests | Enfoque |
 | :--- | :---: | :--- |
-| [`AuthYRolesTest.kt`](app/src/test/java/com/example/multitienda/AuthYRolesTest.kt) | 3 | `test01` Polimorfismo 4 roles (`PerfilAcceso`), `test02` Validación de login inválido, `test03` Bloqueo al desactivar última sucursal activa |
-| [`InventarioYAjusteTest.kt`](app/src/test/java/com/example/multitienda/InventarioYAjusteTest.kt) | 4 | `test04` Validación de formulario de producto, `test05` Bloqueo de código de barras duplicado, `test06` Bloqueo de salida sin stock suficiente, `test07` Recuperación de contraseña |
-| [`DashboardYReposicionTest.kt`](app/src/test/java/com/example/multitienda/DashboardYReposicionTest.kt) | 3 | `test08` Cálculo de KPIs y % quiebre en Dashboard, `test09` Conversión CLP → USD con dólar observado (`mindicador.cl`), `test10` Ejecución de reposición y registro de movimiento de auditoría |
-| **Total App Android** | **10** | **100% Aprobados (0 fallos, 0 errores, 0 warnings)** |
+| [`LogicaJunitTest.kt`](app/src/test/java/com/example/multitienda/LogicaJunitTest.kt) | 9 | Lógica pura con JUnit 4: polimorfismo de `PerfilAcceso`, métricas del dashboard, conversión CLP→USD, validación de reposición y `ProductoFormModel`. |
+| [`AutenticacionMockkTest.kt`](app/src/test/java/com/example/multitienda/AutenticacionMockkTest.kt) | 12 | Login y registro con JUnit 4 + MockK + Coroutines Test, repositorio simulado y validación de estados de UI. |
+| [`InventarioCoberturaTest.kt`](app/src/test/java/com/example/multitienda/InventarioCoberturaTest.kt) | 40 | Catálogo, ajustes, reposición, historial, perfil, tiendas, API externa y repositorios Offline-First. Es la suite que alimenta JaCoCo. |
+| [`ProductoFormularioComposeTest.kt`](app/src/test/java/com/example/multitienda/ProductoFormularioComposeTest.kt) | 7 | Prueba de UI Compose con Robolectric: render, errores, callbacks, estado de carga y acciones. |
+| **Total** | **68** | **100% aprobadas** |
+
+**Cobertura JaCoCo del núcleo evaluado** (`ViewModel`, `Repository`,
+`PerfilAcceso`, `ProductoFormModel` y `CurrencyExchangeProvider`):
+
+* **Instrucciones:** `88,73%`
+* **Líneas:** `94,48%`
+* **Clases:** `93,33%`
+* **Ramas:** `71,02%` *(la rúbrica exige ≥ 80% de lógica; se valida con instrucciones y líneas)*
 
 ```powershell
-# Ejecutar los 10 tests unitarios de la app Android
-$env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
+# Ejecutar las 68 pruebas de la app Android
 .\gradlew.bat :app:testDebugUnitTest
 
-# Ejecutar tests de integración MockMvc de los microservicios
+# Generar reporte HTML/XML de JaCoCo
+.\gradlew.bat :app:jacocoTestReport
+
+# Verificar el umbral mínimo de 80% (falla la build si baja)
+.\gradlew.bat :app:jacocoTestCoverageVerification
+
+# Ejecutar tests de integración de los microservicios
 Set-Location backend-microservicios\ms-usuarios; .\gradlew.bat test
 Set-Location ..\ms-productos; .\mvnw.cmd test
 Set-Location ..\ms-movimientos; .\gradlew.bat test
 ```
+
+Reporte HTML: [`app/build/reports/jacoco/jacocoTestReport/html/index.html`](app/build/reports/jacoco/jacocoTestReport/html/index.html).
+
 
 ---
 
@@ -116,6 +160,7 @@ Set-Location ..\ms-movimientos; .\gradlew.bat test
 * [`docs/PLAN_ENTREGA_FINAL_EFT.md`](docs/PLAN_ENTREGA_FINAL_EFT.md) — Checklist de la rúbrica EFT y estado final de las 5 Fases.
 * [`docs/GUIA_ESTUDIO_EQUIPO.md`](docs/GUIA_ESTUDIO_EQUIPO.md) — Guía maestra de estudio (MVVM, Room, Compose, recursos nativos y modificaciones en vivo).
 * [`docs/PREGUNTAS_RONDA_TECNICA.md`](docs/PREGUNTAS_RONDA_TECNICA.md) — Mapa rápido *"¿Dónde está cada cosa en el código?"* con archivo y línea exacta.
+* [`docs/RENDER_DESPLIEGUE.md`](docs/RENDER_DESPLIEGUE.md) — Guía de despliegue de los 3 microservicios en Render y recompilación del APK release.
 * [`backend-microservicios/README.md`](backend-microservicios/README.md) — Guía de ejecución y pruebas de los 3 microservicios Spring Boot.
 
 ---
@@ -146,7 +191,7 @@ MultiTienda/
     │   ├── viewmodel/                     # Login, RecuperarPassword, EditarPerfil, Producto, Ajuste, Dashboard, Historial, Reposicion
     │   ├── util/                          # HapticFeedbackHelper
     │   └── ui/                            # components/, navigation/, theme/, screens/
-    └── test/java/com/example/multitienda/ # 3 suites JUnit 4 + MockK (10 tests clave aprobados)
+    └── test/java/com/example/multitienda/ # 4 suites: JUnit, MockK, repositorios y Compose/Robolectric
 ```
 
 ---
@@ -156,6 +201,10 @@ MultiTienda/
 ### 1. Levantar los Microservicios Backend
 1. Conecta tu celular Android por cable USB *(con Depuración USB activada)* o inicia tu emulador en Android Studio.
 2. Haz doble clic en **`backend-microservicios/iniciar-microservicios.bat`** para levantar los puertos `8081`, `8082` y `8083` (configura `adb reverse` automáticamente si hay un celular conectado).
+
+> Para la demo **celular + nube** no levantes el backend local: despliega los 3
+> servicios en Render y usa el APK `release`, según
+> [`docs/RENDER_DESPLIEGUE.md`](docs/RENDER_DESPLIEGUE.md).
 
 ### 2. Ejecutar la App Android
 * **En Android Studio Rabbit 2 (Por defecto):** Clona el repo, abre el proyecto, ejecuta **Sync Project with Gradle Files** (`Ctrl + Shift + O`) y presiona **Run 'app'** (`Shift + F10`).

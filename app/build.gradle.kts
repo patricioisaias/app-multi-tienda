@@ -1,7 +1,40 @@
+import org.gradle.testing.jacoco.tasks.JacocoCoverageVerification
+import org.gradle.testing.jacoco.tasks.JacocoReport
+
+fun normalizarBaseUrl(url: String): String {
+    val limpia = url.trim()
+    return if (limpia.endsWith("/")) limpia else "$limpia/"
+}
+
+val backendUsuariosUrl = normalizarBaseUrl(
+    providers.gradleProperty("MULTITIENDA_USUARIOS_URL").orNull
+        ?.takeIf { it.isNotBlank() }
+        ?: providers.environmentVariable("MULTITIENDA_USUARIOS_URL").orNull
+            ?.takeIf { it.isNotBlank() }
+        ?: "https://multitienda-usuarios.onrender.com/"
+)
+
+val backendProductosUrl = normalizarBaseUrl(
+    providers.gradleProperty("MULTITIENDA_PRODUCTOS_URL").orNull
+        ?.takeIf { it.isNotBlank() }
+        ?: providers.environmentVariable("MULTITIENDA_PRODUCTOS_URL").orNull
+            ?.takeIf { it.isNotBlank() }
+        ?: "https://multitienda-productos.onrender.com/"
+)
+
+val backendMovimientosUrl = normalizarBaseUrl(
+    providers.gradleProperty("MULTITIENDA_MOVIMIENTOS_URL").orNull
+        ?.takeIf { it.isNotBlank() }
+        ?: providers.environmentVariable("MULTITIENDA_MOVIMIENTOS_URL").orNull
+            ?.takeIf { it.isNotBlank() }
+        ?: "https://multitienda-movimientos.onrender.com/"
+)
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
+    jacoco
 }
 
 android {
@@ -18,6 +51,10 @@ android {
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        buildConfigField("String", "BACKEND_USUARIOS_URL", "\"$backendUsuariosUrl\"")
+        buildConfigField("String", "BACKEND_PRODUCTOS_URL", "\"$backendProductosUrl\"")
+        buildConfigField("String", "BACKEND_MOVIMIENTOS_URL", "\"$backendMovimientosUrl\"")
     }
 
     signingConfigs {
@@ -30,6 +67,9 @@ android {
     }
 
     buildTypes {
+        debug {
+            enableUnitTestCoverage = true
+        }
         release {
             signingConfig = signingConfigs.getByName("release")
             optimization {
@@ -44,9 +84,109 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
     testOptions {
         unitTests.isReturnDefaultValues = true
+        unitTests.isIncludeAndroidResources = true
+    }
+}
+
+/**
+ * Reporte de cobertura enfocado en la lógica evaluada por la rúbrica:
+ * ViewModel, Repository, perfiles polimórficos, modelo de formulario y
+ * proveedor de moneda. Se excluyen clases generadas y toda la capa UI.
+ */
+tasks.register<JacocoReport>("jacocoTestReport") {
+    dependsOn("testDebugUnitTest")
+
+    reports {
+        xml.required.set(true)
+        html.required.set(true)
+        html.outputLocation.set(layout.buildDirectory.dir("reports/jacoco/jacocoTestReport/html"))
+    }
+
+    val exclusiones = listOf(
+        "**/R.class",
+        "**/R$*.class",
+        "**/BuildConfig.*",
+        "**/Manifest*.*",
+        "**/*Test*.*",
+        "**/*ComposableSingletons*.*"
+    )
+
+    val clasesLogica = fileTree(
+        "${layout.buildDirectory.get()}/intermediates/built_in_kotlinc/debug/compileDebugKotlin/classes"
+    ) {
+        exclude(exclusiones)
+        include(
+            "com/example/multitienda/viewmodel/**",
+            "com/example/multitienda/data/repository/**",
+            "com/example/multitienda/data/remote/CurrencyExchangeProvider.class",
+            "com/example/multitienda/modelo/Perfil*.class",
+            "com/example/multitienda/modelo/ProductoFormModel.class"
+        )
+    }
+
+    classDirectories.setFrom(clasesLogica)
+    sourceDirectories.setFrom(files("src/main/java"))
+    executionData.setFrom(
+        fileTree("${layout.buildDirectory.get()}/outputs/unit_test_code_coverage/debugUnitTest") {
+            include("testDebugUnitTest.exec")
+        }
+    )
+}
+
+/**
+ * Hace fallar la build si la lógica evaluada baja del 80% de instrucciones o
+ * líneas cubiertas, tal como exige la rúbrica IE 3.2.1.
+ */
+tasks.register<JacocoCoverageVerification>("jacocoTestCoverageVerification") {
+    dependsOn("jacocoTestReport")
+
+    val exclusiones = listOf(
+        "**/R.class",
+        "**/R$*.class",
+        "**/BuildConfig.*",
+        "**/Manifest*.*",
+        "**/*Test*.*",
+        "**/*ComposableSingletons*.*"
+    )
+
+    val clasesLogica = fileTree(
+        "${layout.buildDirectory.get()}/intermediates/built_in_kotlinc/debug/compileDebugKotlin/classes"
+    ) {
+        exclude(exclusiones)
+        include(
+            "com/example/multitienda/viewmodel/**",
+            "com/example/multitienda/data/repository/**",
+            "com/example/multitienda/data/remote/CurrencyExchangeProvider.class",
+            "com/example/multitienda/modelo/Perfil*.class",
+            "com/example/multitienda/modelo/ProductoFormModel.class"
+        )
+    }
+
+    classDirectories.setFrom(clasesLogica)
+    sourceDirectories.setFrom(files("src/main/java"))
+    executionData.setFrom(
+        fileTree("${layout.buildDirectory.get()}/outputs/unit_test_code_coverage/debugUnitTest") {
+            include("testDebugUnitTest.exec")
+        }
+    )
+
+    violationRules {
+        rule {
+            limit {
+                counter = "INSTRUCTION"
+                value = "COVEREDRATIO"
+                minimum = "0.80".toBigDecimal()
+            }
+            limit {
+                counter = "LINE"
+                value = "COVEREDRATIO"
+                minimum = "0.80".toBigDecimal()
+            }
+        }
     }
 }
 
@@ -76,6 +216,11 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.mockk)
     testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.androidx.compose.ui.test.junit4)
+    testImplementation(libs.androidx.test.core)
+    testImplementation(libs.androidx.junit)
+    testImplementation(libs.robolectric)
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(libs.androidx.junit)
