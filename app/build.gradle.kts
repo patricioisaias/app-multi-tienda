@@ -72,9 +72,11 @@ android {
         }
         release {
             signingConfig = signingConfigs.getByName("release")
+            // La optimización experimental de R8 con packageScope provocaba un cierre
+            // inmediato del APK release al iniciar, incluso antes del splash. La EFT no
+            // exige R8 y el APK sin esta optimización es estable; se deja desactivada.
             optimization {
-                enable = true
-                packageScope = setOf("androidx.**", "kotlin.**", "kotlinx.**")
+                enable = false
             }
         }
     }
