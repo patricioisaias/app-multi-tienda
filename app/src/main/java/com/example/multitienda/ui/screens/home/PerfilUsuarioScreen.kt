@@ -171,13 +171,15 @@ fun PerfilUsuarioScreen(
                 Text("Editar Mi Perfil")
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            if (perfil.puedeAdministrarTiendas() || perfil.puedeSeleccionarTienda()) {
+                Spacer(modifier = Modifier.height(8.dp))
 
-            OutlinedButton(
-                onClick = onCambiarTienda,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(if (perfil.puedeAdministrarTiendas()) "Administrar Tiendas Habilitadas" else "Cambiar de Sucursal")
+                OutlinedButton(
+                    onClick = onCambiarTienda,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(if (perfil.puedeAdministrarTiendas()) "Administrar Tiendas Habilitadas" else "Cambiar de Sucursal")
+                }
             }
 
             Spacer(modifier = Modifier.height(8.dp))

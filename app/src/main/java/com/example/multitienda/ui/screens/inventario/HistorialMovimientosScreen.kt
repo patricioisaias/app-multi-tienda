@@ -147,6 +147,16 @@ private fun MovimientoCard(movimiento: Movimiento) {
                 )
             }
             Text(
+                text = "Estado: ${movimiento.estado}",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = when (movimiento.estado) {
+                    Movimiento.ESTADO_PENDIENTE -> MaterialTheme.colorScheme.tertiary
+                    Movimiento.ESTADO_RECHAZADO -> MaterialTheme.colorScheme.error
+                    else -> MaterialTheme.colorScheme.primary
+                }
+            )
+            Text(
                 text = "Código: ${movimiento.codigoBarras}",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -155,6 +165,20 @@ private fun MovimientoCard(movimiento: Movimiento) {
                 text = "Cantidad: ${movimiento.cantidad}",
                 style = MaterialTheme.typography.bodyMedium
             )
+            if (movimiento.solicitante.isNotBlank()) {
+                Text(
+                    text = "Solicitado por: ${movimiento.solicitante}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            if (movimiento.aprobadoPor.isNotBlank()) {
+                Text(
+                    text = "Resuelto por: ${movimiento.aprobadoPor}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
             if (movimiento.motivo.isNotBlank()) {
                 Text(
                     text = "Motivo: ${movimiento.motivo}",

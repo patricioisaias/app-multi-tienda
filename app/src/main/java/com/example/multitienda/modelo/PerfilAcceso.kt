@@ -15,9 +15,16 @@ abstract class PerfilAcceso(
     abstract fun obtenerPermisosHabilitados(): List<String>
 
     open fun puedeCrearEditarEliminarProductos(): Boolean = false
+    open fun puedeConsultarCatalogo(): Boolean = false
     open fun puedeRegistrarConteoFisico(): Boolean = false
+    open fun puedeSolicitarMovimientos(): Boolean = false
+    open fun puedeAcreditarMovimientos(): Boolean = false
+    open fun puedeControlarDiferencias(): Boolean = false
     open fun puedeVerHistorialMovimientos(): Boolean = false
+    open fun puedeGestionarUsuarios(): Boolean = false
     open fun puedeAdministrarTiendas(): Boolean = false
+    open fun puedeSeleccionarTienda(): Boolean = false
+    open fun puedeVerDashboard(): Boolean = false
     open fun puedeExportarReportes(): Boolean = false
     open fun operaEnRedGlobal(): Boolean = false
 
@@ -25,7 +32,7 @@ abstract class PerfilAcceso(
         fun obtenerTodosLosPerfiles(): List<PerfilAcceso> = listOf(
             PerfilOperador(),
             PerfilBodega(),
-            PerfilAuditor(),
+            PerfilAdmin(),
             PerfilGerencial()
         )
 
@@ -37,9 +44,9 @@ abstract class PerfilAcceso(
                 }
                 when {
                     limpio.contains("Gerencial", ignoreCase = true) ||
-                            limpio.contains("Gerente", ignoreCase = true) -> PerfilGerencial()
+                        limpio.contains("Gerente", ignoreCase = true) -> PerfilGerencial()
 
-                    limpio.contains("Auditor", ignoreCase = true) -> PerfilAuditor()
+                    limpio.contains("Admin", ignoreCase = true) -> PerfilAdmin()
                     limpio.contains("Bodega", ignoreCase = true) -> PerfilBodega()
                     else -> PerfilOperador()
                 }
@@ -62,16 +69,19 @@ class PerfilOperador : PerfilAcceso(
     override fun obtenerTituloSeccionMenu(): String = "Herramientas de Operador"
 
     override fun obtenerDescripcionResponsabilidad(): String =
-        "Escaneo de productos en pasillo, registro de movimientos directos y conteo físico."
+        "Control de stock en terreno: consulta existencias y envía solicitudes de movimiento, conteo o reposición al Encargado de Bodega."
 
     override fun obtenerPermisosHabilitados(): List<String> = listOf(
-        "Seleccionar tienda o bodega activa",
+        "Seleccionar tienda o bodega activa (solo entre las habilitadas)",
         "Escanear productos con cámara (CameraX + ML Kit)",
-        "Registrar movimientos de entrada, salida y ajuste",
-        "Registrar conteo físico en terreno"
+        "Consultar stock disponible en catálogo",
+        "Enviar solicitudes de movimiento, conteo físico y reposición al Encargado de Bodega"
     )
 
+    override fun puedeConsultarCatalogo(): Boolean = true
     override fun puedeRegistrarConteoFisico(): Boolean = true
+    override fun puedeSolicitarMovimientos(): Boolean = true
+    override fun puedeSeleccionarTienda(): Boolean = true
 }
 
 /**
@@ -85,42 +95,48 @@ class PerfilBodega : PerfilAcceso(
     override fun obtenerTituloSeccionMenu(): String = "Herramientas de Bodega"
 
     override fun obtenerDescripcionResponsabilidad(): String =
-        "Administración del catálogo maestro de productos, control de diferencias y alertas de reposición."
+        "Consulta el stock disponible, controla diferencias y acredita o modifica las solicitudes de movimiento y reposición enviadas por el Operador."
 
     override fun obtenerPermisosHabilitados(): List<String> = listOf(
         "Seleccionar tienda o bodega activa",
-        "Crear, editar y eliminar productos del catálogo",
-        "Consultar stock disponible e identificar diferencias",
-        "Declarar órdenes de reposición por bajo stock"
+        "Revisar historial de solicitudes de movimiento y reposición",
+        "Confirmar, modificar o rechazar cambios solicitados por el Operador",
+        "Consultar stock disponible y controlar diferencias"
     )
 
-    override fun puedeCrearEditarEliminarProductos(): Boolean = true
+    override fun puedeConsultarCatalogo(): Boolean = true
     override fun puedeRegistrarConteoFisico(): Boolean = true
+    override fun puedeAcreditarMovimientos(): Boolean = true
+    override fun puedeControlarDiferencias(): Boolean = true
+    override fun puedeVerHistorialMovimientos(): Boolean = true
+    override fun puedeSeleccionarTienda(): Boolean = true
 }
 
 /**
- * Rol 3 (4° Rol exigido por EFT): Auditor de Calidad e Inventario
+ * Rol 3: Administrador del Sistema
  */
-class PerfilAuditor : PerfilAcceso(
-    codigoRol = "Auditor",
-    tituloPuesto = "Auditor de Calidad",
+class PerfilAdmin : PerfilAcceso(
+    codigoRol = "Admin",
+    tituloPuesto = "Administrador",
     nivelAcceso = 3
 ) {
-    override fun obtenerTituloSeccionMenu(): String = "Herramientas de Auditoría"
+    override fun obtenerTituloSeccionMenu(): String = "Herramientas de Administración"
 
     override fun obtenerDescripcionResponsabilidad(): String =
-        "Fiscalización cruzada de descalces de stock, trazabilidad de movimientos y exportación de informes."
+        "Administra usuarios (alta y modificación), ingresa productos con escáner, verifica el catálogo y habilita o suspende tiendas."
 
     override fun obtenerPermisosHabilitados(): List<String> = listOf(
-        "Seleccionar sucursal auditada",
-        "Auditar diferencias entre stock teórico y físico",
-        "Consultar historial completo de modificaciones",
-        "Verificar existencias y exportar reportes de auditoría"
+        "Agregar nuevos usuarios y modificar cuentas existentes",
+        "Ingresar productos nuevos utilizando el escáner",
+        "Verificar, editar y eliminar productos del catálogo",
+        "Administrar tiendas habilitadas y suspendidas"
     )
 
-    override fun puedeRegistrarConteoFisico(): Boolean = true
-    override fun puedeVerHistorialMovimientos(): Boolean = true
-    override fun puedeExportarReportes(): Boolean = true
+    override fun puedeCrearEditarEliminarProductos(): Boolean = true
+    override fun puedeConsultarCatalogo(): Boolean = true
+    override fun puedeGestionarUsuarios(): Boolean = true
+    override fun puedeAdministrarTiendas(): Boolean = true
+    override fun operaEnRedGlobal(): Boolean = true
 }
 
 /**
@@ -134,18 +150,14 @@ class PerfilGerencial : PerfilAcceso(
     override fun obtenerTituloSeccionMenu(): String = "Herramientas Gerenciales"
 
     override fun obtenerDescripcionResponsabilidad(): String =
-        "Supervisión ejecutiva de la red comercial, KPIs analíticos, administración de tiendas y reportes."
+        "Supervisión ejecutiva mediante tablero analítico en CLP y exportación de reportes consolidados."
 
     override fun obtenerPermisosHabilitados(): List<String> = listOf(
-        "Visualizar Tablero Analítico (Dashboard) en tiempo real",
-        "Auditar existencias globales y alertas de quiebre",
-        "Consultar historial de modificaciones de toda la red",
-        "Habilitar o suspender tiendas operativas",
-        "Exportar reportes gerenciales en Excel / CSV"
+        "Visualizar Tablero Analítico (Dashboard) en tiempo real (CLP)",
+        "Exportar reportes consolidados en formato Excel / CSV"
     )
 
-    override fun puedeVerHistorialMovimientos(): Boolean = true
-    override fun puedeAdministrarTiendas(): Boolean = true
+    override fun puedeVerDashboard(): Boolean = true
     override fun puedeExportarReportes(): Boolean = true
     override fun operaEnRedGlobal(): Boolean = true
 }

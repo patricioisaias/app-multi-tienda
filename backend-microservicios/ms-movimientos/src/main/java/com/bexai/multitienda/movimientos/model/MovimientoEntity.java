@@ -33,6 +33,15 @@ public class MovimientoEntity {
     @Column(nullable = false)
     private Long fechaMillis;
 
+    @Column(nullable = false, length = 32)
+    private String estado = "ACREDITADO";
+
+    @Column(length = 120)
+    private String solicitante = "";
+
+    @Column(length = 120)
+    private String aprobadoPor = "";
+
     public MovimientoEntity() {
     }
 
@@ -106,6 +115,30 @@ public class MovimientoEntity {
 
     public void setFechaMillis(Long fechaMillis) {
         this.fechaMillis = fechaMillis;
+    }
+
+    public String getEstado() {
+        return estado;
+    }
+
+    public void setEstado(String estado) {
+        this.estado = estado;
+    }
+
+    public String getSolicitante() {
+        return solicitante;
+    }
+
+    public void setSolicitante(String solicitante) {
+        this.solicitante = solicitante;
+    }
+
+    public String getAprobadoPor() {
+        return aprobadoPor;
+    }
+
+    public void setAprobadoPor(String aprobadoPor) {
+        this.aprobadoPor = aprobadoPor;
     }
 }
 

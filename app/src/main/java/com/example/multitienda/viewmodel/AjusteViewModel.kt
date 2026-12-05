@@ -43,7 +43,9 @@ class AjusteViewModel @JvmOverloads constructor(
         tipo: String,
         cantidad: Int,
         motivo: String,
-        tienda: String
+        tienda: String,
+        solicitante: String = "",
+        requiereAprobacion: Boolean = true
     ) {
         val esConteo = tipo == "Ajuste / Conteo"
         if ((!esConteo && cantidad <= 0) || (esConteo && cantidad < 0)) {
@@ -86,14 +88,24 @@ class AjusteViewModel @JvmOverloads constructor(
                     }
                 }
 
-                productoRepository.actualizarStock(producto.id, nuevoStock)
+                if (!requiereAprobacion) {
+                    productoRepository.actualizarStock(producto.id, nuevoStock)
+                }
+
                 movimientoRepository.registrar(
                     Movimiento(
                         codigoBarras = producto.codigoBarras,
                         tipo = tipo,
                         cantidad = diferencia,
                         motivo = motivo.trim().ifBlank { "Sin observación" },
-                        tienda = tienda
+                        tienda = tienda,
+                        estado = if (requiereAprobacion) {
+                            Movimiento.ESTADO_PENDIENTE
+                        } else {
+                            Movimiento.ESTADO_ACREDITADO
+                        },
+                        solicitante = solicitante.trim(),
+                        cantidadSolicitada = cantidad
                     )
                 )
 

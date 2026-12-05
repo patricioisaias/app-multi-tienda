@@ -173,9 +173,9 @@ fun EditarPerfilScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         FilterChip(
-                            selected = state.rolSeleccionado == "Auditor",
-                            onClick = { viewModel.onRolChange("Auditor") },
-                            label = { Text("3. Auditor", style = MaterialTheme.typography.bodySmall) },
+                            selected = state.rolSeleccionado == "Admin",
+                            onClick = { viewModel.onRolChange("Admin") },
+                            label = { Text("3. Admin", style = MaterialTheme.typography.bodySmall) },
                             modifier = Modifier.weight(1f)
                         )
                         FilterChip(

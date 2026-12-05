@@ -202,6 +202,84 @@ class UsuarioRepository(
     }
 
     /**
+     * Actualiza un usuario específico por su correo (usado por el rol Administrador)
+     * y sincroniza los cambios con MS-1 (`PUT /api/usuarios/{id}`).
+     */
+    suspend fun actualizarUsuarioPorEmail(
+        email: String,
+        nuevoNombre: String,
+        nuevoPuesto: String,
+        nuevoRol: String,
+        nuevaPassword: String?
+    ): Boolean {
+        val emailLimpio = email.trim().lowercase()
+        val actualizadoLocal = dao.actualizarPorEmail(
+            email = emailLimpio,
+            nuevoNombre = nuevoNombre.trim(),
+            nuevoPuesto = nuevoPuesto.trim(),
+            nuevoRol = nuevoRol.trim(),
+            nuevaPassword = nuevaPassword?.trim()?.takeIf { it.isNotEmpty() }
+        ) > 0
+
+        try {
+            val respuesta = api.obtenerUsuarioPorEmail(emailLimpio)
+            val remoto = respuesta.body()
+            if (respuesta.isSuccessful && remoto != null) {
+                api.actualizarPerfil(
+                    id = remoto.id,
+                    request = ActualizarPerfilRequestDto(
+                        nombre = nuevoNombre.trim(),
+                        rol = nuevoRol.trim(),
+                        puesto = nuevoPuesto.trim(),
+                        nuevaPassword = nuevaPassword?.trim()?.takeIf { it.isNotEmpty() }
+                    )
+                )
+            }
+        } catch (_: Exception) {
+            // Modo Offline-First: los cambios ya quedaron persistidos en Room
+        }
+
+        return actualizadoLocal
+    }
+
+    /**
+     * Trae la lista de usuarios desde MS-1 (`GET /api/usuarios`) y actualiza la caché local Room
+     * sin perder las contraseñas guardadas localmente.
+     */
+    suspend fun sincronizarDesdeServidor() {
+        try {
+            val respuesta = api.listarUsuarios()
+            if (respuesta.isSuccessful) {
+                respuesta.body().orEmpty().forEach { remoto ->
+                    val emailLimpio = remoto.email.trim().lowercase()
+                    val existente = dao.obtenerPorEmail(emailLimpio)
+                    if (existente != null) {
+                        dao.actualizarPorEmail(
+                            email = emailLimpio,
+                            nuevoNombre = remoto.nombre,
+                            nuevoPuesto = remoto.puesto,
+                            nuevoRol = remoto.rol,
+                            nuevaPassword = null
+                        )
+                    } else {
+                        dao.guardarOActualizar(
+                            Usuario(
+                                email = emailLimpio,
+                                nombre = remoto.nombre,
+                                puesto = remoto.puesto,
+                                rol = remoto.rol,
+                                password = "1234"
+                            )
+                        )
+                    }
+                }
+            }
+        } catch (_: Exception) {
+            // Modo Offline-First: continúa usando la tabla local Room
+        }
+    }
+
+    /**
      * Siembra los 4 roles del sistema en Room si la tabla está vacía.
      */
     suspend fun sembrarSiVacio() {
@@ -236,8 +314,8 @@ class UsuarioRepository(
             Usuario(
                 email = "test4@bexai.cl",
                 nombre = "Sofía Morales",
-                puesto = "Auditor de Calidad",
-                rol = "Auditor",
+                puesto = "Administrador",
+                rol = "Admin",
                 password = "1234"
             ),
             Usuario(
@@ -262,10 +340,10 @@ class UsuarioRepository(
                 password = "1234"
             ),
             Usuario(
-                email = "auditor@bexai.cl",
+                email = "admin@bexai.cl",
                 nombre = "Sofía Morales",
-                puesto = "Auditor de Calidad",
-                rol = "Auditor",
+                puesto = "Administrador",
+                rol = "Admin",
                 password = "1234"
             )
         )

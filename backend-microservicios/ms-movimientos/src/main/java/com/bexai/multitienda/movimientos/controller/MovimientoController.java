@@ -1,5 +1,6 @@
 package com.bexai.multitienda.movimientos.controller;
 
+import com.bexai.multitienda.movimientos.dto.ActualizarEstadoMovimientoRequest;
 import com.bexai.multitienda.movimientos.dto.MovimientoRequest;
 import com.bexai.multitienda.movimientos.model.MovimientoEntity;
 import com.bexai.multitienda.movimientos.service.MovimientoAlertaService;
@@ -10,6 +11,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -50,6 +52,18 @@ public class MovimientoController {
     public ResponseEntity<MovimientoEntity> registrarMovimiento(@Valid @RequestBody MovimientoRequest request) {
         MovimientoEntity creado = service.registrarMovimiento(request);
         return ResponseEntity.status(HttpStatus.CREATED).body(creado);
+    }
+
+    /**
+     * PATCH /api/movimientos/{id}/estado - Acreditar (con posible modificación) o rechazar una solicitud pendiente.
+     */
+    @PatchMapping("/{id}/estado")
+    public ResponseEntity<MovimientoEntity> actualizarEstado(
+            @PathVariable("id") Long id,
+            @Valid @RequestBody ActualizarEstadoMovimientoRequest request
+    ) {
+        MovimientoEntity actualizado = service.actualizarEstadoMovimiento(id, request);
+        return ResponseEntity.ok(actualizado);
     }
 
     /**

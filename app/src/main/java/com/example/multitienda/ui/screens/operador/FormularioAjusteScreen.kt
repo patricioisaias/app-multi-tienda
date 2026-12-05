@@ -48,6 +48,7 @@ private data class AjustePendiente(
 fun FormularioAjusteScreen(
     codigoInicial: String = "",
     tienda: String = "",
+    solicitante: String = "",
     onAbrirScanner: () -> Unit = {},
     onAjusteConfirmado: (codigo: String, tipo: String, cantidad: Int, motivo: String) -> Unit,
     onVolver: () -> Unit,
@@ -102,13 +103,13 @@ fun FormularioAjusteScreen(
             .verticalScroll(rememberScrollState())
     ) {
         Text(
-            text = "Registrar Ajuste de Stock",
+            text = "Solicitar Movimiento de Stock",
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.primary
         )
         Text(
-            text = "Actualice existencias en la sucursal activa: $tienda",
+            text = "La solicitud se enviará al Encargado de Bodega para confirmación ($tienda)",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -201,7 +202,7 @@ fun FormularioAjusteScreen(
         }
 
         BotonAccion(
-            texto = "Confirmar Movimiento",
+            texto = "Enviar Solicitud a Bodega",
             isLoading = estado.cargando,
             onClick = {
                 var valido = true
@@ -234,7 +235,9 @@ fun FormularioAjusteScreen(
                         tipo = tipoMovimiento,
                         cantidad = cantidadValida,
                         motivo = motivoFinal,
-                        tienda = tienda
+                        tienda = tienda,
+                        solicitante = solicitante,
+                        requiereAprobacion = true
                     )
                 }
             }

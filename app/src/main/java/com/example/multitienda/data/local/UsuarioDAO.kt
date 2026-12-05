@@ -56,6 +56,24 @@ interface UsuarioDAO {
         nuevaPassword: String?
     ): Int
 
+    @Query(
+        """
+        UPDATE usuarios
+        SET nombre = :nuevoNombre,
+            puesto = :nuevoPuesto,
+            rol = :nuevoRol,
+            password = COALESCE(:nuevaPassword, password)
+        WHERE email = :email
+        """
+    )
+    suspend fun actualizarPorEmail(
+        email: String,
+        nuevoNombre: String,
+        nuevoPuesto: String,
+        nuevoRol: String,
+        nuevaPassword: String?
+    ): Int
+
     @Query("SELECT COUNT(*) FROM usuarios")
     suspend fun contarUsuarios(): Int
 }

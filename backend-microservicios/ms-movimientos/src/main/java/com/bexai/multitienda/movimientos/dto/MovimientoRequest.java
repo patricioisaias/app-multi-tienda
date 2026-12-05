@@ -22,6 +22,12 @@ public class MovimientoRequest {
 
     private Long fechaMillis;
 
+    private String estado;
+
+    private String solicitante;
+
+    private String aprobadoPor;
+
     public MovimientoRequest() {
     }
 
@@ -71,6 +77,30 @@ public class MovimientoRequest {
 
     public void setFechaMillis(Long fechaMillis) {
         this.fechaMillis = fechaMillis;
+    }
+
+    public String getEstado() {
+        return estado;
+    }
+
+    public void setEstado(String estado) {
+        this.estado = estado;
+    }
+
+    public String getSolicitante() {
+        return solicitante;
+    }
+
+    public void setSolicitante(String solicitante) {
+        this.solicitante = solicitante;
+    }
+
+    public String getAprobadoPor() {
+        return aprobadoPor;
+    }
+
+    public void setAprobadoPor(String aprobadoPor) {
+        this.aprobadoPor = aprobadoPor;
     }
 }
 

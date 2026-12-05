@@ -213,8 +213,8 @@ public class UsuarioTiendaService {
         if (limpio.toLowerCase().contains("geren")) {
             return "Gerencial";
         }
-        if (limpio.toLowerCase().contains("audit")) {
-            return "Auditor";
+        if (limpio.toLowerCase().contains("admin")) {
+            return "Admin";
         }
         if (limpio.toLowerCase().contains("bodeg")) {
             return "Bodega";
@@ -225,7 +225,7 @@ public class UsuarioTiendaService {
     private String resolverPuestoPorRol(String rolNormalizado) {
         return switch (rolNormalizado) {
             case "Gerencial" -> "Gerencial";
-            case "Auditor" -> "Auditor de Calidad";
+            case "Admin" -> "Administrador";
             case "Bodega" -> "Encargado de Bodega";
             default -> "Operador de Terreno";
         };

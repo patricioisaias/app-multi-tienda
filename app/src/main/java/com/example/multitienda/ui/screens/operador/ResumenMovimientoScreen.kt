@@ -55,13 +55,13 @@ fun ResumenMovimientoScreen(
         )
         Spacer(modifier = Modifier.height(12.dp))
         Text(
-            text = "¡Ajuste Registrado con Éxito!",
+            text = "¡Solicitud Enviada a Bodega!",
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.primary
         )
         Text(
-            text = "La transacción quedó almacenada localmente",
+            text = "El Encargado de Bodega deberá confirmar o modificar este cambio para actualizar el stock",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -76,7 +76,9 @@ fun ResumenMovimientoScreen(
                 HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
                 FilaDetalle(titulo = "Tipo de Movimiento:", valor = tipo)
                 HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-                FilaDetalle(titulo = "Cantidad Modificada:", valor = "$cantidad unidades")
+                FilaDetalle(titulo = "Cantidad Solicitada:", valor = "$cantidad unidades")
+                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+                FilaDetalle(titulo = "Estado:", valor = "PENDIENTE DE BODEGA")
                 HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
                 FilaDetalle(titulo = "Sucursal / Tienda:", valor = tienda)
                 HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))

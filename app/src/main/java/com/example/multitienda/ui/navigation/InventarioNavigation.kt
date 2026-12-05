@@ -5,6 +5,8 @@ import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
+import com.example.multitienda.modelo.PerfilAcceso
+import com.example.multitienda.modelo.PerfilOperador
 import com.example.multitienda.ui.screens.inventario.CatalogoProductosScreen
 import com.example.multitienda.ui.screens.inventario.ConfirmarEliminarScreen
 import com.example.multitienda.ui.screens.inventario.ConteoFisicoScreen
@@ -31,7 +33,8 @@ object InventarioRoutes {
 fun NavGraphBuilder.inventarioNavGraph(
     navController: NavHostController,
     tienda: String = "",
-    rol: String = "Bodega"
+    rol: String = "Bodega",
+    usuario: String = ""
 ) {
     composable(InventarioRoutes.CATALOGO) {
         CatalogoProductosScreen(
@@ -104,9 +107,12 @@ fun NavGraphBuilder.inventarioNavGraph(
         arguments = listOf(navArgument("id") { type = NavType.IntType })
     ) { backStackEntry ->
         val id = backStackEntry.arguments?.getInt("id") ?: 0
+        val esOperador = PerfilAcceso.desdeRol(rol) is PerfilOperador
         ConteoFisicoScreen(
             productoId = id,
             tienda = tienda,
+            solicitante = usuario,
+            requiereAprobacion = esOperador,
             onRegistrado = { navController.popBackStack() },
             onVolver = { navController.popBackStack() }
         )

@@ -180,9 +180,9 @@ fun RegistroUsuarioScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         FilterChip(
-                            selected = state.rolSeleccionado == "Auditor",
-                            onClick = { viewModel.onRegistroRolChange("Auditor") },
-                            label = { Text("3. Auditor", style = MaterialTheme.typography.bodySmall) },
+                            selected = state.rolSeleccionado == "Admin",
+                            onClick = { viewModel.onRegistroRolChange("Admin") },
+                            label = { Text("3. Admin", style = MaterialTheme.typography.bodySmall) },
                             modifier = Modifier.weight(1f)
                         )
                         FilterChip(
@@ -215,7 +215,7 @@ fun RegistroUsuarioScreen(
                 onClick = onVolver,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("Volver al Inicio de Sesión")
+                Text("Volver")
             }
         }
 
@@ -247,7 +247,7 @@ fun RegistroUsuarioScreen(
                             onRegistroExitoso()
                         }
                     ) {
-                        Text("Ir a Iniciar Sesión")
+                        Text("Aceptar")
                     }
                 }
             )

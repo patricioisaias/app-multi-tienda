@@ -17,11 +17,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Rule
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Assessment
-import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.EditCalendar
+import androidx.compose.material.icons.filled.FactCheck
 import androidx.compose.material.icons.filled.FileDownload
-import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Inventory2
+import androidx.compose.material.icons.filled.ManageAccounts
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Store
@@ -41,7 +41,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.multitienda.modelo.PerfilAcceso
-import com.example.multitienda.modelo.PerfilAuditor
+import com.example.multitienda.modelo.PerfilAdmin
 import com.example.multitienda.modelo.PerfilBodega
 import com.example.multitienda.modelo.PerfilGerencial
 import com.example.multitienda.modelo.PerfilOperador
@@ -51,6 +51,7 @@ fun MenuPrincipalScreen(
     usuario: String = "Usuario",
     rol: String = "Operador",
     tiendaActiva: String = "Bodega Pudahuel (Central)",
+    solicitudesPendientes: Int = 0,
     onNavigateToScanner: () -> Unit = {},
     onNavigateToAjuste: () -> Unit = {},
     onNavigateToConteo: () -> Unit = {},
@@ -59,7 +60,8 @@ fun MenuPrincipalScreen(
     onNavigateToDiferencias: () -> Unit = {},
     onNavigateToAlertas: () -> Unit = {},
     onNavigateToDashboard: () -> Unit = {},
-    onNavigateToHistorial: () -> Unit = {},
+    onNavigateToSolicitudesBodega: () -> Unit = {},
+    onNavigateToAdminUsuarios: () -> Unit = {},
     onNavigateToAdminTiendas: () -> Unit = {},
     onNavigateToExportar: () -> Unit = {},
     onNavigateToPerfil: () -> Unit = {},
@@ -96,7 +98,7 @@ fun MenuPrincipalScreen(
             )
         }
 
-        // Tarjeta de Sucursal Activa
+        // Tarjeta de Sucursal Activa / Visión de Red
         Card(
             modifier = Modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
@@ -130,8 +132,14 @@ fun MenuPrincipalScreen(
                         )
                     }
                 }
-                TextButton(onClick = if (perfil.puedeAdministrarTiendas()) onNavigateToAdminTiendas else onCambiarTienda) {
-                    Text(if (perfil.puedeAdministrarTiendas()) "Tiendas" else "Cambiar")
+                if (perfil.puedeAdministrarTiendas()) {
+                    TextButton(onClick = onNavigateToAdminTiendas) {
+                        Text("Tiendas")
+                    }
+                } else if (perfil.puedeSeleccionarTienda()) {
+                    TextButton(onClick = onCambiarTienda) {
+                        Text("Cambiar")
+                    }
                 }
             }
         }
@@ -167,7 +175,7 @@ fun MenuPrincipalScreen(
             is PerfilOperador -> {
                 OpcionMenuCard(
                     titulo = "Escanear Producto",
-                    descripcion = "Usa la cámara del teléfono para escanear códigos de barra",
+                    descripcion = "Usa la cámara para escanear códigos de barra y solicitar ajustes",
                     icono = Icons.Default.QrCodeScanner,
                     colorContenedor = MaterialTheme.colorScheme.secondaryContainer,
                     colorTexto = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -177,8 +185,19 @@ fun MenuPrincipalScreen(
                 Spacer(modifier = Modifier.height(10.dp))
 
                 OpcionMenuCard(
-                    titulo = "Registrar Movimiento",
-                    descripcion = "Registra entradas, salidas o ajustes de mercadería",
+                    titulo = "Consultar Stock Disponible",
+                    descripcion = "Revisa las existencias actuales en el catálogo",
+                    icono = Icons.Default.Inventory2,
+                    colorContenedor = MaterialTheme.colorScheme.secondaryContainer,
+                    colorTexto = MaterialTheme.colorScheme.onSecondaryContainer,
+                    onClick = onNavigateToCatalogo
+                )
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                OpcionMenuCard(
+                    titulo = "Solicitar Movimiento",
+                    descripcion = "Envía solicitudes de entrada, salida o ajuste al Encargado de Bodega",
                     icono = Icons.Default.EditCalendar,
                     onClick = onNavigateToAjuste
                 )
@@ -187,20 +206,35 @@ fun MenuPrincipalScreen(
 
                 OpcionMenuCard(
                     titulo = "Conteo Físico",
-                    descripcion = "Ingresa y rectifica las cantidades contadas físicamente",
-                    icono = Icons.Default.Inventory2,
+                    descripcion = "Envía un conteo de pasillo para validación del Encargado de Bodega",
+                    icono = Icons.AutoMirrored.Filled.Rule,
                     onClick = onNavigateToConteo
+                )
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                OpcionMenuCard(
+                    titulo = "Solicitar Reposición",
+                    descripcion = "Revisa productos con stock crítico y envía solicitud a Bodega",
+                    icono = Icons.Default.Warning,
+                    onClick = onNavigateToAlertas
                 )
             }
 
             is PerfilBodega -> {
+                val descripcionSolicitudes = if (solicitudesPendientes > 0) {
+                    "$solicitudesPendientes solicitud(es) pendiente(s) por confirmar, modificar o rechazar"
+                } else {
+                    "Revisa el historial de solicitudes de movimiento y reposición"
+                }
+
                 OpcionMenuCard(
-                    titulo = "Agregar Producto",
-                    descripcion = "Da de alta un producto nuevo con su stock inicial",
-                    icono = Icons.Default.Add,
+                    titulo = "Solicitudes de Movimientos y Reposición",
+                    descripcion = descripcionSolicitudes,
+                    icono = Icons.Default.FactCheck,
                     colorContenedor = MaterialTheme.colorScheme.secondaryContainer,
                     colorTexto = MaterialTheme.colorScheme.onSecondaryContainer,
-                    onClick = onNavigateToCrearProducto
+                    onClick = onNavigateToSolicitudesBodega
                 )
 
                 Spacer(modifier = Modifier.height(10.dp))
@@ -209,8 +243,6 @@ fun MenuPrincipalScreen(
                     titulo = "Consultar Stock Disponible",
                     descripcion = "Revisa el catálogo completo de productos y existencias",
                     icono = Icons.Default.Inventory2,
-                    colorContenedor = MaterialTheme.colorScheme.secondaryContainer,
-                    colorTexto = MaterialTheme.colorScheme.onSecondaryContainer,
                     onClick = onNavigateToCatalogo
                 )
 
@@ -222,43 +254,34 @@ fun MenuPrincipalScreen(
                     icono = Icons.AutoMirrored.Filled.Rule,
                     onClick = onNavigateToDiferencias
                 )
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                OpcionMenuCard(
-                    titulo = "Alertas de Reposición",
-                    descripcion = "Revisa productos con stock crítico y solicita reabastecimiento",
-                    icono = Icons.Default.Warning,
-                    onClick = onNavigateToAlertas
-                )
             }
 
-            is PerfilAuditor -> {
+            is PerfilAdmin -> {
                 OpcionMenuCard(
-                    titulo = "Auditoría de Diferencias de Stock",
-                    descripcion = "Fiscaliza descalces entre el stock teórico y el conteo en sala",
-                    icono = Icons.AutoMirrored.Filled.Rule,
+                    titulo = "Gestionar Usuarios",
+                    descripcion = "Agrega nuevos usuarios y modifica roles o datos de cuentas existentes",
+                    icono = Icons.Default.ManageAccounts,
                     colorContenedor = MaterialTheme.colorScheme.secondaryContainer,
                     colorTexto = MaterialTheme.colorScheme.onSecondaryContainer,
-                    onClick = onNavigateToDiferencias
+                    onClick = onNavigateToAdminUsuarios
                 )
 
                 Spacer(modifier = Modifier.height(10.dp))
 
                 OpcionMenuCard(
-                    titulo = "Historial de Modificaciones",
-                    descripcion = "Audita la trazabilidad completa de entradas, salidas y conteos",
-                    icono = Icons.Default.History,
+                    titulo = "Ingresar Producto con Escáner",
+                    descripcion = "Da de alta productos nuevos escaneando su código de barras",
+                    icono = Icons.Default.Add,
                     colorContenedor = MaterialTheme.colorScheme.secondaryContainer,
                     colorTexto = MaterialTheme.colorScheme.onSecondaryContainer,
-                    onClick = onNavigateToHistorial
+                    onClick = onNavigateToCrearProducto
                 )
 
                 Spacer(modifier = Modifier.height(10.dp))
 
                 OpcionMenuCard(
-                    titulo = "Verificar Catálogo y Existencias",
-                    descripcion = "Inspecciona fichas de productos y ejecuta conteos verificadores",
+                    titulo = "Verificar Catálogo",
+                    descripcion = "Inspecciona, edita o elimina productos registrados en el catálogo",
                     icono = Icons.Default.Inventory2,
                     onClick = onNavigateToCatalogo
                 )
@@ -266,57 +289,21 @@ fun MenuPrincipalScreen(
                 Spacer(modifier = Modifier.height(10.dp))
 
                 OpcionMenuCard(
-                    titulo = "Exportar Informe de Auditoría",
-                    descripcion = "Genera reportes de fiscalización en formato Excel o CSV",
-                    icono = Icons.Default.FileDownload,
-                    onClick = onNavigateToExportar
+                    titulo = "Administrar Tiendas",
+                    descripcion = "Habilita o suspende las sucursales y bodegas de la red",
+                    icono = Icons.Default.Store,
+                    onClick = onNavigateToAdminTiendas
                 )
             }
 
             is PerfilGerencial -> {
                 OpcionMenuCard(
                     titulo = "Tablero Analítico (Dashboard)",
-                    descripcion = "Visualiza métricas clave, volumen de stock y productos críticos",
+                    descripcion = "Visualiza métricas clave, volumen de stock y valorización en CLP",
                     icono = Icons.Default.Assessment,
                     colorContenedor = MaterialTheme.colorScheme.secondaryContainer,
                     colorTexto = MaterialTheme.colorScheme.onSecondaryContainer,
                     onClick = onNavigateToDashboard
-                )
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                OpcionMenuCard(
-                    titulo = "Auditoría de Existencias Globales",
-                    descripcion = "Revisa el catálogo consolidado de productos en toda la red",
-                    icono = Icons.Default.Category,
-                    onClick = onNavigateToCatalogo
-                )
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                OpcionMenuCard(
-                    titulo = "Alertas de Quiebre de Stock",
-                    descripcion = "Monitorea artículos bajo stock mínimo en las sucursales",
-                    icono = Icons.Default.Warning,
-                    onClick = onNavigateToAlertas
-                )
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                OpcionMenuCard(
-                    titulo = "Historial de Modificaciones",
-                    descripcion = "Revisa el registro de auditoría de movimientos y transacciones",
-                    icono = Icons.Default.History,
-                    onClick = onNavigateToHistorial
-                )
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                OpcionMenuCard(
-                    titulo = "Administración de Tiendas",
-                    descripcion = "Gestiona las sucursales y bodegas habilitadas para operar",
-                    icono = Icons.Default.Store,
-                    onClick = onNavigateToAdminTiendas
                 )
 
                 Spacer(modifier = Modifier.height(10.dp))

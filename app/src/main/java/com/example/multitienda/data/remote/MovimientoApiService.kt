@@ -4,6 +4,7 @@ import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.DELETE
 import retrofit2.http.GET
+import retrofit2.http.PATCH
 import retrofit2.http.POST
 import retrofit2.http.Path
 
@@ -17,7 +18,17 @@ data class MovimientoRequestDto(
     val cantidad: Int,
     val motivo: String = "",
     val tienda: String = "",
-    val fechaMillis: Long = System.currentTimeMillis()
+    val fechaMillis: Long = System.currentTimeMillis(),
+    val estado: String = "ACREDITADO",
+    val solicitante: String = "",
+    val aprobadoPor: String = ""
+)
+
+data class ActualizarEstadoMovimientoRequestDto(
+    val estado: String,
+    val cantidad: Int? = null,
+    val motivo: String? = null,
+    val aprobadoPor: String? = null
 )
 
 data class MovimientoRemotoDto(
@@ -27,7 +38,10 @@ data class MovimientoRemotoDto(
     val cantidad: Int = 0,
     val motivo: String = "",
     val tienda: String = "",
-    val fechaMillis: Long = 0L
+    val fechaMillis: Long = 0L,
+    val estado: String = "ACREDITADO",
+    val solicitante: String = "",
+    val aprobadoPor: String = ""
 )
 
 data class AlertaQuiebreRemotaDto(
@@ -55,6 +69,12 @@ interface MovimientoApiService {
 
     @POST("api/movimientos")
     suspend fun registrarMovimiento(@Body request: MovimientoRequestDto): Response<MovimientoRemotoDto>
+
+    @PATCH("api/movimientos/{id}/estado")
+    suspend fun actualizarEstado(
+        @Path("id") id: Long,
+        @Body request: ActualizarEstadoMovimientoRequestDto
+    ): Response<MovimientoRemotoDto>
 
     @DELETE("api/movimientos/{id}")
     suspend fun eliminarMovimiento(@Path("id") id: Long): Response<Unit>

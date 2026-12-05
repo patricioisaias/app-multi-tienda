@@ -27,6 +27,7 @@ import com.example.multitienda.modelo.Movimiento
 import com.example.multitienda.modelo.Producto
 import com.example.multitienda.modelo.Usuario
 import com.example.multitienda.util.MainDispatcherRule
+import com.example.multitienda.viewmodel.AdminUsuariosViewModel
 import com.example.multitienda.viewmodel.AjusteViewModel
 import com.example.multitienda.viewmodel.DashboardViewModel
 import com.example.multitienda.viewmodel.EditarPerfilViewModel
@@ -34,6 +35,7 @@ import com.example.multitienda.viewmodel.HistorialViewModel
 import com.example.multitienda.viewmodel.ProductoViewModel
 import com.example.multitienda.viewmodel.RecuperarPasswordViewModel
 import com.example.multitienda.viewmodel.ReposicionViewModel
+import com.example.multitienda.viewmodel.SolicitudesBodegaViewModel
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -119,6 +121,7 @@ class InventarioCoberturaTest {
         escenario38_usuarioRepository_registrarYActualizarPassword()
         escenario39_usuarioRepository_actualizarPerfilYSembrarUsuarios()
         escenario40_usuarioRepository_autenticar401SinUsuarioYOfflineIncorrecto()
+        escenario42_adminUsuarios_listaFiltraYModificaUsuario()
     }
 
     @Test
@@ -130,6 +133,8 @@ class InventarioCoberturaTest {
         escenario20_reposicion_instancia_siFallaLaPersistencia_reportaMensaje()
         escenario25_apiExterna_cargaDolarYReutilizaCache()
         escenario26_apiExterna_manejaRespuestaVaciaYErrorDeRed()
+        escenario41_solicitudesBodega_acreditaModificaYRechazaSolicitudes()
+        escenario43_movimientoRepository_resolverSolicitudAcreditadoYRechazado()
     }
 
 
@@ -262,14 +267,27 @@ class InventarioCoberturaTest {
         )
         val viewModel = AjusteViewModel(app, prodRepo, movRepo)
 
-        viewModel.registrar("780111", "Entrada", 7, "Compra", "Bodega Pudahuel")
+        // Modo solicitud pendiente (Operador): no modifica stock hasta que Bodega acredite
+        viewModel.registrar("780111", "Entrada", 7, "Compra", "Bodega Pudahuel", solicitante = "Operador")
         advanceUntilIdle()
 
         assertTrue(viewModel.estado.value.confirmado)
-        coVerify(exactly = 1) { prodRepo.actualizarStock(2, 12) }
+        coVerify(exactly = 0) { prodRepo.actualizarStock(any(), any()) }
         coVerify(exactly = 1) {
-            movRepo.registrar(match { it.tipo == "Entrada" && it.cantidad == 7 })
+            movRepo.registrar(
+                match {
+                    it.tipo == "Entrada" &&
+                        it.cantidad == 7 &&
+                        it.estado == Movimiento.ESTADO_PENDIENTE &&
+                        it.cantidadSolicitada == 7
+                }
+            )
         }
+
+        // Modo acreditación directa (requiereAprobacion = false): actualiza stock de inmediato
+        viewModel.registrar("780111", "Entrada", 7, "Compra directa", "Bodega Pudahuel", requiereAprobacion = false)
+        advanceUntilIdle()
+        coVerify(exactly = 1) { prodRepo.actualizarStock(2, 12) }
     }
 
     private suspend fun TestScope.escenario06_ajusteConteo_permiteCeroYCalculaDiferenciaNegativa() {
@@ -285,7 +303,7 @@ class InventarioCoberturaTest {
         )
         val viewModel = AjusteViewModel(app, prodRepo, movRepo)
 
-        viewModel.registrar("780222", "Ajuste / Conteo", 0, "Conteo físico", "Bodega")
+        viewModel.registrar("780222", "Ajuste / Conteo", 0, "Conteo físico", "Bodega", requiereAprobacion = false)
         advanceUntilIdle()
 
         assertTrue(viewModel.estado.value.confirmado)
@@ -340,19 +358,33 @@ class InventarioCoberturaTest {
         coEvery { movRepo.registrar(any()) } returns 1L
 
         val errorCantidad = ReposicionViewModel.validarCantidad("15")
+        val stockSinAcreditar = ReposicionViewModel.ejecutarReposicion(
+            producto = productoCritico,
+            cantidad = 15,
+            motivo = "Reposición urgente por quiebre",
+            tienda = "Bodega Pudahuel (Central)",
+            productoRepo = prodRepo,
+            movimientoRepo = movRepo,
+            solicitante = "Patricio",
+            requiereAprobacion = true
+        )
+        assertNull(errorCantidad)
+        assertEquals(2, stockSinAcreditar)
+        coVerify(exactly = 0) { prodRepo.actualizarStock(any(), any()) }
+
         val nuevoStock = ReposicionViewModel.ejecutarReposicion(
             producto = productoCritico,
             cantidad = 15,
             motivo = "Reposición urgente por quiebre",
             tienda = "Bodega Pudahuel (Central)",
             productoRepo = prodRepo,
-            movimientoRepo = movRepo
+            movimientoRepo = movRepo,
+            requiereAprobacion = false
         )
 
-        assertNull(errorCantidad)
         assertEquals(17, nuevoStock)
         coVerify(exactly = 1) { prodRepo.actualizarStock(5, 17) }
-        coVerify(exactly = 1) {
+        coVerify(exactly = 2) {
             movRepo.registrar(
                 match {
                     it.tipo == ReposicionViewModel.TIPO_MOVIMIENTO_REPOSICION &&
@@ -616,14 +648,15 @@ class InventarioCoberturaTest {
         viewModel.onCantidadChange("4")
         viewModel.onMotivoChange("Reposición de prueba")
         var exito = false
-        viewModel.confirmarReposicion("Bodega Pudahuel") { exito = true }
+        viewModel.confirmarReposicion("Bodega Pudahuel", solicitante = "Operador") { exito = true }
         advanceUntilIdle()
 
         assertTrue(exito)
         assertTrue(viewModel.estado.value.confirmada)
-        assertEquals(6, viewModel.estado.value.producto?.stock?.plus(4))
-        coVerify(exactly = 1) { prodRepo.actualizarStock(6, 6) }
-        coVerify(exactly = 1) { movRepo.registrar(any()) }
+        coVerify(exactly = 0) { prodRepo.actualizarStock(any(), any()) }
+        coVerify(exactly = 1) {
+            movRepo.registrar(match { it.estado == Movimiento.ESTADO_PENDIENTE && it.cantidadSolicitada == 4 })
+        }
 
         viewModel.resetEstado()
         assertFalse(viewModel.estado.value.confirmada)
@@ -666,8 +699,7 @@ class InventarioCoberturaTest {
             nombre = "Té",
             stock = 2
         )
-        coEvery { movRepo.registrar(any()) } returns 1L
-        coEvery { prodRepo.actualizarStock(6, 6) } throws RuntimeException("db caída")
+        coEvery { movRepo.registrar(any()) } throws RuntimeException("db caída")
         val viewModel = ReposicionViewModel(app, prodRepo, movRepo)
 
         viewModel.cargarProducto(6)
@@ -1252,6 +1284,188 @@ class InventarioCoberturaTest {
             ResultadoAutenticacion.PasswordIncorrecta,
             repositorio.autenticar("test1@bexai.cl", "1234")
         )
+    }
+
+    private suspend fun TestScope.escenario41_solicitudesBodega_acreditaModificaYRechazaSolicitudes() {
+        val app = mockk<Application>(relaxed = true)
+        val prodRepo = mockk<ProductoRepository>(relaxed = true)
+        val movRepo = mockk<MovimientoRepository>(relaxed = true)
+        val prod = Producto(
+            id = 10,
+            codigoBarras = "7801010",
+            nombre = "Café 250g",
+            stock = 12,
+            stockMinimo = 5
+        )
+        val solicitudEntrada = Movimiento(
+            id = 101,
+            codigoBarras = "7801010",
+            tipo = "Entrada / Reposición",
+            cantidad = 8,
+            cantidadSolicitada = 8,
+            motivo = "Faltante en góndola",
+            tienda = "Bodega Pudahuel",
+            estado = Movimiento.ESTADO_PENDIENTE,
+            solicitante = "Patricio"
+        )
+        val solicitudSalida = Movimiento(
+            id = 102,
+            codigoBarras = "7801010",
+            tipo = "Salida",
+            cantidad = -3,
+            cantidadSolicitada = 3,
+            motivo = "Despacho",
+            tienda = "Bodega Pudahuel",
+            estado = Movimiento.ESTADO_PENDIENTE,
+            solicitante = "Patricio"
+        )
+        every { movRepo.movimientos } returns flowOf(listOf(solicitudEntrada, solicitudSalida))
+        every { movRepo.solicitudesPendientes } returns flowOf(listOf(solicitudEntrada, solicitudSalida))
+        every { movRepo.conteoPendientes } returns flowOf(2)
+        coEvery { prodRepo.obtenerPorCodigo("7801010") } returns prod
+        coEvery { movRepo.resolverSolicitud(any(), any(), any(), any(), any(), any()) } returns true
+
+        val viewModel = SolicitudesBodegaViewModel(app, prodRepo, movRepo)
+        val job1 = launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.pendientes.collect() }
+        val job2 = launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.conteoPendientes.collect() }
+        advanceUntilIdle()
+        assertEquals(2, viewModel.conteoPendientes.value)
+
+        // 1. Confirmar directamente
+        viewModel.confirmarSolicitud(solicitudEntrada, "Daniel Aedo")
+        advanceUntilIdle()
+        coVerify(exactly = 1) { prodRepo.actualizarStock(10, 20) }
+        coVerify(exactly = 1) {
+            movRepo.resolverSolicitud(solicitudEntrada, Movimiento.ESTADO_ACREDITADO, 8, 8, "Faltante en góndola", "Daniel Aedo")
+        }
+        assertTrue(viewModel.uiState.value.mensaje.orEmpty().contains("Stock actualizado a 20"))
+        viewModel.consumirMensajes()
+
+        // 2. Modificar cantidad inválida y luego válida para acreditar
+        viewModel.iniciarModificacion(solicitudSalida)
+        viewModel.onCantidadEditadaChange("0")
+        viewModel.confirmarModificacionYAcreditar("Daniel Aedo")
+        assertEquals("Ingrese una cantidad válida mayor a 0", viewModel.uiState.value.errorCantidad)
+
+        viewModel.onCantidadEditadaChange("5")
+        viewModel.onMotivoEditadoChange("Despacho ajustado por bodega")
+        viewModel.confirmarModificacionYAcreditar("Daniel Aedo")
+        advanceUntilIdle()
+        coVerify(exactly = 1) { prodRepo.actualizarStock(10, 7) }
+        coVerify(exactly = 1) {
+            movRepo.resolverSolicitud(solicitudSalida, Movimiento.ESTADO_ACREDITADO, -5, 5, "Despacho ajustado por bodega", "Daniel Aedo")
+        }
+
+        // 3. Rechazar sin tocar stock
+        viewModel.rechazarSolicitud(solicitudSalida, "Daniel Aedo")
+        advanceUntilIdle()
+        coVerify(exactly = 1) {
+            movRepo.resolverSolicitud(solicitudSalida, Movimiento.ESTADO_RECHAZADO, -3, 3, "Despacho", "Daniel Aedo")
+        }
+        assertTrue(viewModel.uiState.value.mensaje.orEmpty().contains("rechazada"))
+
+        // 4. Error cuando producto no existe
+        coEvery { prodRepo.obtenerPorCodigo("9999") } returns null
+        viewModel.confirmarSolicitud(solicitudEntrada.copy(codigoBarras = "9999"), "Daniel Aedo")
+        advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.error.orEmpty().contains("No existe el producto"))
+
+        viewModel.cerrarModificacion()
+        job1.cancel()
+        job2.cancel()
+    }
+
+    private suspend fun TestScope.escenario42_adminUsuarios_listaFiltraYModificaUsuario() {
+        val app = mockk<Application>(relaxed = true)
+        val dao = mockk<UsuarioDAO>(relaxed = true)
+        val api = mockk<UsuarioApiService>(relaxed = true)
+        val usuarioInicial = Usuario(
+            email = "test1@bexai.cl",
+            nombre = "Patricio Céspedes",
+            puesto = "Operador de Terreno",
+            rol = "Operador",
+            password = "1234"
+        )
+        every { dao.listarUsuarios() } returns flowOf(listOf(usuarioInicial))
+        coEvery { dao.contarUsuarios() } returns 1
+        coEvery { dao.obtenerPorEmail("test1@bexai.cl") } returns usuarioInicial
+        coEvery { dao.actualizarPorEmail(any(), any(), any(), any(), any()) } returns 1
+        coEvery { api.listarUsuarios() } returns Response.success(
+            listOf(
+                UsuarioRemotoDto(id = 1, email = "test1@bexai.cl", nombre = "Patricio Céspedes", puesto = "Operador de Terreno", rol = "Operador"),
+                UsuarioRemotoDto(id = 2, email = "nuevo@bexai.cl", nombre = "Nuevo Admin", puesto = "Administrador", rol = "Admin")
+            )
+        )
+        coEvery { dao.obtenerPorEmail("nuevo@bexai.cl") } returns null
+        coEvery { api.obtenerUsuarioPorEmail("test1@bexai.cl") } returns Response.success(
+            UsuarioRemotoDto(id = 1, email = "test1@bexai.cl", nombre = "Patricio Céspedes", puesto = "Operador de Terreno", rol = "Operador")
+        )
+        coEvery { api.actualizarPerfil(eq(1L), any()) } returns Response.success(
+            UsuarioRemotoDto(id = 1, email = "test1@bexai.cl", nombre = "Patricio Admin", puesto = "Administrador", rol = "Admin")
+        )
+
+        val repo = UsuarioRepository(dao, api)
+        val viewModel = AdminUsuariosViewModel(app, repo)
+        val job = launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.usuarios.collect() }
+        advanceUntilIdle()
+
+        assertEquals(1, viewModel.usuarios.value.size)
+        viewModel.onBusquedaChange("patricio")
+        advanceUntilIdle()
+        assertEquals(1, viewModel.usuarios.value.size)
+        viewModel.onBusquedaChange("inexistente")
+        advanceUntilIdle()
+        assertEquals(0, viewModel.usuarios.value.size)
+        viewModel.onBusquedaChange("")
+
+        viewModel.iniciarEdicion(usuarioInicial)
+        viewModel.onNombreChange("Ab")
+        viewModel.onNuevaPasswordChange("12")
+        viewModel.guardarEdicion()
+        assertEquals("Ingrese al menos 3 caracteres", viewModel.edicionState.value.errorNombre)
+        assertEquals("La contraseña debe tener mínimo 4 caracteres", viewModel.edicionState.value.errorPassword)
+
+        viewModel.onNombreChange("Patricio Admin")
+        viewModel.onRolChange("Admin")
+        viewModel.onNuevaPasswordChange("5678")
+        viewModel.guardarEdicion()
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) {
+            dao.actualizarPorEmail("test1@bexai.cl", "Patricio Admin", "Administrador", "Admin", "5678")
+        }
+        assertTrue(viewModel.edicionState.value.mensajeExito.orEmpty().contains("Administrador"))
+        viewModel.consumirMensajeExito()
+        viewModel.sincronizar()
+        advanceUntilIdle()
+        viewModel.cerrarEdicion()
+        job.cancel()
+    }
+
+    private suspend fun TestScope.escenario43_movimientoRepository_resolverSolicitudAcreditadoYRechazado() {
+        val dao = mockk<MovimientoDAO>(relaxed = true)
+        val api = mockk<MovimientoApiService>(relaxed = true)
+        coEvery { dao.actualizarResolucion(any(), any(), any(), any(), any(), any()) } returns 1
+        coEvery { api.registrarMovimiento(any()) } returns Response.success(mockk(relaxed = true))
+
+        val repo = MovimientoRepository(dao, api)
+        val mov = Movimiento(
+            id = 50,
+            codigoBarras = "780555",
+            tipo = "Entrada",
+            cantidad = 5,
+            cantidadSolicitada = 5,
+            motivo = "Ingreso",
+            tienda = "Bodega",
+            estado = Movimiento.ESTADO_PENDIENTE,
+            solicitante = "Operador"
+        )
+
+        assertTrue(repo.resolverSolicitud(mov, Movimiento.ESTADO_ACREDITADO, 6, 6, "Ajustado", "Bodega"))
+        coVerify(exactly = 1) { api.registrarMovimiento(any()) }
+
+        assertTrue(repo.resolverSolicitud(mov, Movimiento.ESTADO_RECHAZADO, 5, 5, "Rechazado", "Bodega"))
+        coVerify(exactly = 1) { api.registrarMovimiento(any()) }
     }
 
     // =========================================================================

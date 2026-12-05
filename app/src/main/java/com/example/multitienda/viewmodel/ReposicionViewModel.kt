@@ -52,7 +52,12 @@ class ReposicionViewModel @JvmOverloads constructor(
         _estado.update { it.copy(motivo = nuevoMotivo) }
     }
 
-    fun confirmarReposicion(tienda: String, onExito: () -> Unit) {
+    fun confirmarReposicion(
+        tienda: String,
+        solicitante: String = "",
+        requiereAprobacion: Boolean = true,
+        onExito: () -> Unit
+    ) {
         val prod = _estado.value.producto ?: return
         val errorCantidad = validarCantidad(_estado.value.cantidad)
         if (errorCantidad != null) {
@@ -70,7 +75,9 @@ class ReposicionViewModel @JvmOverloads constructor(
                     motivo = _estado.value.motivo,
                     tienda = tienda,
                     productoRepo = productoRepo,
-                    movimientoRepo = movimientoRepo
+                    movimientoRepo = movimientoRepo,
+                    solicitante = solicitante,
+                    requiereAprobacion = requiereAprobacion
                 )
 
                 _estado.update { it.copy(cargando = false, confirmada = true) }
@@ -105,7 +112,9 @@ class ReposicionViewModel @JvmOverloads constructor(
             tienda: String,
             productoRepo: ProductoRepository,
             movimientoRepo: MovimientoRepository,
-            fechaMillis: Long = System.currentTimeMillis()
+            fechaMillis: Long = System.currentTimeMillis(),
+            solicitante: String = "",
+            requiereAprobacion: Boolean = true
         ): Int {
             movimientoRepo.registrar(
                 Movimiento(
@@ -114,9 +123,19 @@ class ReposicionViewModel @JvmOverloads constructor(
                     cantidad = cantidad,
                     motivo = motivo.trim(),
                     tienda = tienda.ifBlank { TIENDA_DEFECTO },
-                    fechaMillis = fechaMillis
+                    fechaMillis = fechaMillis,
+                    estado = if (requiereAprobacion) {
+                        Movimiento.ESTADO_PENDIENTE
+                    } else {
+                        Movimiento.ESTADO_ACREDITADO
+                    },
+                    solicitante = solicitante.trim(),
+                    cantidadSolicitada = cantidad
                 )
             )
+            if (requiereAprobacion) {
+                return producto.stock
+            }
             val nuevoStock = producto.stock + cantidad
             productoRepo.actualizarStock(producto.id, nuevoStock)
             return nuevoStock

@@ -31,9 +31,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.multitienda.data.remote.CurrencyExchangeProvider
 import com.example.multitienda.modelo.PerfilAcceso
+import com.example.multitienda.modelo.PerfilOperador
 import com.example.multitienda.ui.components.BotonAccion
 import com.example.multitienda.viewmodel.ProductoViewModel
-import java.util.Locale
 
 @Composable
 fun DetalleProductoScreen(
@@ -46,15 +46,10 @@ fun DetalleProductoScreen(
     onVolver: () -> Unit = {}
 ) {
     val producto by viewModel.detalle.collectAsState()
-    val dolarState by CurrencyExchangeProvider.estado.collectAsState()
     val perfil = PerfilAcceso.desdeRol(rol)
 
     LaunchedEffect(productoId) {
         viewModel.cargarDetalle(productoId)
-    }
-
-    LaunchedEffect(Unit) {
-        CurrencyExchangeProvider.cargarDolar()
     }
 
     Column(
@@ -102,21 +97,6 @@ fun DetalleProductoScreen(
                     )
                     FilaDato("Código de barras", productoActual.codigoBarras)
                     FilaDato("Precio (CLP)", CurrencyExchangeProvider.formatearClp(productoActual.precio))
-                    val precioUsd = CurrencyExchangeProvider.convertirClpAUsd(
-                        montoClp = productoActual.precio,
-                        valorDolar = dolarState.valorDolar
-                    )
-                    val valorStockUsd = CurrencyExchangeProvider.convertirClpAUsd(
-                        montoClp = productoActual.precio * productoActual.stock,
-                        valorDolar = dolarState.valorDolar
-                    )
-                    FilaDato("Precio en USD", CurrencyExchangeProvider.formatearUsd(precioUsd))
-                    FilaDato("Valorización stock (USD)", CurrencyExchangeProvider.formatearUsd(valorStockUsd))
-                    Text(
-                        text = "Tipo de cambio: $${String.format(Locale.US, "%,.2f", dolarState.valorDolar)} CLP (${dolarState.mensajeEstado})",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary
-                    )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
@@ -170,16 +150,21 @@ fun DetalleProductoScreen(
             }
 
             if (perfil.puedeRegistrarConteoFisico()) {
+                val textoConteo = if (perfil is PerfilOperador) {
+                    "Solicitar Conteo Físico"
+                } else {
+                    "Registrar Conteo Físico"
+                }
                 if (perfil.puedeCrearEditarEliminarProductos()) {
                     OutlinedButton(
                         onClick = { onConteo(productoActual.id) },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("Registrar Conteo Físico")
+                        Text(textoConteo)
                     }
                 } else {
                     BotonAccion(
-                        texto = "Registrar Conteo Físico",
+                        texto = textoConteo,
                         onClick = { onConteo(productoActual.id) }
                     )
                 }

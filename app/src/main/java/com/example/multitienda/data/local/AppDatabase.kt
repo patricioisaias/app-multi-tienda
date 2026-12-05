@@ -12,7 +12,7 @@ import com.example.multitienda.modelo.Usuario
 
 @Database(
     entities = [Producto::class, Movimiento::class, Usuario::class],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -32,7 +32,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "base_productos"
                 )
-                    .addMigrations(MIGRACION_2_3)
+                    .addMigrations(MIGRACION_2_3, MIGRACION_3_4)
                     .fallbackToDestructiveMigration()
                     .build()
                 INSTANCIA = instancia
@@ -42,8 +42,7 @@ abstract class AppDatabase : RoomDatabase() {
 
         /**
          * Migración real 2 -> 3: agrega la tabla "usuarios" conservando los
-         * productos y movimientos que ya existían en el teléfono. Evita que
-         * subir de versión borre los datos del usuario.
+         * productos y movimientos que ya existían en el teléfono.
          */
         private val MIGRACION_2_3 = object : Migration(2, 3) {
             override suspend fun migrate(connection: SQLiteConnection) {
@@ -61,6 +60,25 @@ abstract class AppDatabase : RoomDatabase() {
                 ).use { it.step() }
             }
         }
+
+        /**
+         * Migración real 3 -> 4: agrega campos de solicitud/acreditación en "movimientos"
+         * y actualiza el rol semilla "Auditor" a "Admin".
+         */
+        private val MIGRACION_3_4 = object : Migration(3, 4) {
+            override suspend fun migrate(connection: SQLiteConnection) {
+                val sentencias = listOf(
+                    "ALTER TABLE `movimientos` ADD COLUMN `estado` TEXT NOT NULL DEFAULT 'ACREDITADO'",
+                    "ALTER TABLE `movimientos` ADD COLUMN `solicitante` TEXT NOT NULL DEFAULT ''",
+                    "ALTER TABLE `movimientos` ADD COLUMN `aprobadoPor` TEXT NOT NULL DEFAULT ''",
+                    "ALTER TABLE `movimientos` ADD COLUMN `cantidadSolicitada` INTEGER NOT NULL DEFAULT 0",
+                    "UPDATE `usuarios` SET `rol` = 'Admin', `puesto` = 'Administrador' WHERE `rol` = 'Auditor'",
+                    "INSERT OR IGNORE INTO `usuarios` (`email`, `nombre`, `puesto`, `rol`, `password`) VALUES ('admin@bexai.cl', 'Sofía Morales', 'Administrador', 'Admin', '1234')"
+                )
+                sentencias.forEach { sql ->
+                    connection.prepare(sql).use { it.step() }
+                }
+            }
+        }
     }
 }
-

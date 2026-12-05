@@ -2,7 +2,7 @@ package com.example.multitienda
 
 import com.example.multitienda.data.remote.CurrencyExchangeProvider
 import com.example.multitienda.modelo.PerfilAcceso
-import com.example.multitienda.modelo.PerfilAuditor
+import com.example.multitienda.modelo.PerfilAdmin
 import com.example.multitienda.modelo.PerfilBodega
 import com.example.multitienda.modelo.PerfilGerencial
 import com.example.multitienda.modelo.PerfilOperador
@@ -10,8 +10,10 @@ import com.example.multitienda.modelo.Producto
 import com.example.multitienda.modelo.ProductoFormModel
 import com.example.multitienda.viewmodel.DashboardViewModel
 import com.example.multitienda.viewmodel.ReposicionViewModel
+import com.example.multitienda.viewmodel.SolicitudesBodegaViewModel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -20,9 +22,9 @@ import org.junit.Test
  * Suite 1 (adaptada del DOCX 4): pruebas de lógica pura con JUnit 4.
  *
  * No usa Android, MockK ni coroutines. Cada uno de los 3 tests agrupa varios
- * escenarios de negocio relacionados y conserva todas las aserciones originales:
- * perfiles polimórficos, métricas del dashboard, conversión de moneda,
- * validación de reposición y estado del formulario de producto.
+ * escenarios de negocio relacionados: perfiles polimórficos, métricas del dashboard,
+ * cálculo de stock al acreditar solicitudes, conversión de moneda, validación de
+ * reposición y estado del formulario de producto.
  */
 class LogicaJunitTest {
 
@@ -31,19 +33,49 @@ class LogicaJunitTest {
         // Escenario: resolución de los 4 roles y permisos diferenciados.
         val operador = PerfilAcceso.desdeRol("Operador")
         val bodega = PerfilAcceso.desdeRol("Encargado de Bodega")
-        val auditor = PerfilAcceso.desdeRol("Auditor de Calidad")
+        val admin = PerfilAcceso.desdeRol("Administrador")
         val gerencial = PerfilAcceso.desdeRol("Gerencial")
 
         assertTrue(operador is PerfilOperador)
         assertTrue(bodega is PerfilBodega)
-        assertTrue(auditor is PerfilAuditor)
+        assertTrue(admin is PerfilAdmin)
         assertTrue(gerencial is PerfilGerencial)
 
-        assertTrue(bodega.puedeCrearEditarEliminarProductos())
+        // Permisos del Admin (crea/edita productos, gestiona usuarios y tiendas, verifica catálogo)
+        assertTrue(admin.puedeCrearEditarEliminarProductos())
+        assertTrue(admin.puedeGestionarUsuarios())
+        assertTrue(admin.puedeAdministrarTiendas())
+        assertTrue(admin.puedeConsultarCatalogo())
+        assertTrue(admin.operaEnRedGlobal())
+        assertFalse(admin.puedeVerDashboard())
+
+        // Permisos de Bodega (consulta stock, control de diferencias, acredita solicitudes)
+        assertFalse(bodega.puedeCrearEditarEliminarProductos())
+        assertTrue(bodega.puedeConsultarCatalogo())
+        assertTrue(bodega.puedeControlarDiferencias())
+        assertTrue(bodega.puedeAcreditarMovimientos())
+        assertTrue(bodega.puedeVerHistorialMovimientos())
+        assertTrue(bodega.puedeSeleccionarTienda())
+        assertFalse(bodega.puedeAdministrarTiendas())
+
+        // Permisos de Operador (consulta stock, elige sucursal, envía solicitudes)
         assertFalse(operador.puedeCrearEditarEliminarProductos())
-        assertTrue(auditor.puedeVerHistorialMovimientos())
-        assertTrue(gerencial.puedeAdministrarTiendas())
+        assertTrue(operador.puedeConsultarCatalogo())
+        assertTrue(operador.puedeSolicitarMovimientos())
+        assertTrue(operador.puedeRegistrarConteoFisico())
+        assertTrue(operador.puedeSeleccionarTienda())
+        assertFalse(operador.puedeAdministrarTiendas())
+        assertFalse(operador.puedeAcreditarMovimientos())
+
+        // Permisos de Gerencia (solo Dashboard y Exportar Reportes)
+        assertTrue(gerencial.puedeVerDashboard())
+        assertTrue(gerencial.puedeExportarReportes())
         assertTrue(gerencial.operaEnRedGlobal())
+        assertFalse(gerencial.puedeAdministrarTiendas())
+        assertFalse(gerencial.puedeSeleccionarTienda())
+        assertFalse(gerencial.puedeConsultarCatalogo())
+        assertFalse(gerencial.puedeVerHistorialMovimientos())
+        assertFalse(gerencial.puedeCrearEditarEliminarProductos())
 
         // Escenario: rol nulo, vacío o desconocido cae en Operador.
         assertTrue(PerfilAcceso.desdeRol(null) is PerfilOperador)
@@ -59,13 +91,6 @@ class LogicaJunitTest {
             assertTrue(perfil.obtenerDescripcionResponsabilidad().isNotBlank())
             assertTrue(perfil.obtenerPermisosHabilitados().isNotEmpty())
         }
-
-        assertTrue(PerfilOperador().puedeRegistrarConteoFisico())
-        assertTrue(PerfilBodega().puedeRegistrarConteoFisico())
-        assertTrue(PerfilAuditor().puedeExportarReportes())
-        assertTrue(PerfilGerencial().puedeExportarReportes())
-        assertFalse(PerfilOperador().puedeAdministrarTiendas())
-        assertFalse(PerfilBodega().puedeVerHistorialMovimientos())
     }
 
     @Test
@@ -143,6 +168,29 @@ class LogicaJunitTest {
             "Ingrese una cantidad válida mayor a 0",
             ReposicionViewModel.validarCantidad("")
         )
+
+        // Escenario: cálculo de stock al acreditar solicitudes en Bodega.
+        val prod = Producto(id = 1, codigoBarras = "7801", nombre = "Leche", stock = 10)
+        val entrada = SolicitudesBodegaViewModel.calcularNuevoStock(prod, "Entrada", 5)
+        assertNull(entrada.error)
+        assertEquals(15, entrada.nuevoStock)
+        assertEquals(5, entrada.delta)
+
+        val salidaOk = SolicitudesBodegaViewModel.calcularNuevoStock(prod, "Salida", 4)
+        assertNull(salidaOk.error)
+        assertEquals(6, salidaOk.nuevoStock)
+        assertEquals(-4, salidaOk.delta)
+
+        val salidaExceso = SolicitudesBodegaViewModel.calcularNuevoStock(prod, "Salida", 15)
+        assertNotNull(salidaExceso.error)
+
+        val conteo = SolicitudesBodegaViewModel.calcularNuevoStock(prod, "Conteo", 7)
+        assertNull(conteo.error)
+        assertEquals(7, conteo.nuevoStock)
+        assertEquals(-3, conteo.delta)
+
+        val conteoNegativo = SolicitudesBodegaViewModel.calcularNuevoStock(prod, "Conteo", -1)
+        assertNotNull(conteoNegativo.error)
 
         // Escenario: el formulario detecta modo edición según el id.
         assertFalse(ProductoFormModel().esEdicion)

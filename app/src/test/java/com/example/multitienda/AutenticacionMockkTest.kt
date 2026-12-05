@@ -185,6 +185,10 @@ class AutenticacionMockkTest {
 
     private fun escenario07_seleccionarPerfilRapido_cargaCredencialesDelRol() {
         setUp()
+        viewModel.seleccionarPerfilRapido("Admin")
+        assertEquals("Admin", viewModel.state.value.rolSeleccionado)
+        assertEquals("test4@bexai.cl", viewModel.state.value.email)
+
         viewModel.seleccionarPerfilRapido("Gerencial")
 
         assertEquals("Gerencial", viewModel.state.value.rolSeleccionado)
@@ -197,8 +201,8 @@ class AutenticacionMockkTest {
         val usuario = Usuario(
             email = "test4@bexai.cl",
             nombre = "Sofía Morales",
-            puesto = "Auditor de Calidad",
-            rol = "Auditor",
+            puesto = "Administrador",
+            rol = "Admin",
             password = "1234"
         )
         coEvery {
@@ -268,7 +272,7 @@ class AutenticacionMockkTest {
         viewModel.onRegistroEmailChange("  NUEVO@BEXAI.CL  ")
         viewModel.onRegistroPasswordChange("clave123")
         viewModel.onRegistroConfirmarPasswordChange("clave123")
-        viewModel.onRegistroRolChange("Auditor")
+        viewModel.onRegistroRolChange("Admin")
         viewModel.registrarUsuario()
         advanceUntilIdle()
 
@@ -276,8 +280,8 @@ class AutenticacionMockkTest {
         coVerify(exactly = 1) { repositorio.registrar(capture(usuario)) }
         assertEquals("nuevo@bexai.cl", usuario.captured.email)
         assertEquals("Sofía Nueva", usuario.captured.nombre)
-        assertEquals("Auditor de Calidad", usuario.captured.puesto)
-        assertEquals("Auditor", usuario.captured.rol)
+        assertEquals("Administrador", usuario.captured.puesto)
+        assertEquals("Admin", usuario.captured.rol)
         assertTrue(viewModel.registroState.value.registroCompletado)
         assertFalse(viewModel.registroState.value.isLoading)
     }

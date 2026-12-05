@@ -3,6 +3,7 @@ package com.bexai.multitienda.movimientos;
 import static org.hamcrest.Matchers.greaterThanOrEqualTo;
 import static org.hamcrest.Matchers.hasSize;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -82,6 +83,50 @@ class MovimientosServiceApplicationTests {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(payloadInvalido))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void registrarSolicitudPendienteYAcreditarConModificacion() throws Exception {
+        String payloadPendiente = """
+                {
+                  "codigoBarras": "7804443332221",
+                  "tipo": "Entrada / Reposición",
+                  "cantidad": 10,
+                  "motivo": "Solicitud desde terreno",
+                  "tienda": "Bodega Pudahuel (Central)",
+                  "estado": "PENDIENTE",
+                  "solicitante": "Patricio Céspedes"
+                }
+                """;
+
+        String respuestaCreacion = mockMvc.perform(post("/api/movimientos")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(payloadPendiente))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.estado").value("PENDIENTE"))
+                .andExpect(jsonPath("$.solicitante").value("Patricio Céspedes"))
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+
+        String idStr = respuestaCreacion.replaceAll(".*\"id\":(\\d+).*", "$1");
+
+        String payloadAcreditar = """
+                {
+                  "estado": "ACREDITADO",
+                  "cantidad": 12,
+                  "motivo": "Acreditado y ajustado por Bodega",
+                  "aprobadoPor": "Daniel Aedo"
+                }
+                """;
+
+        mockMvc.perform(patch("/api/movimientos/" + idStr + "/estado")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(payloadAcreditar))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.estado").value("ACREDITADO"))
+                .andExpect(jsonPath("$.cantidad").value(12))
+                .andExpect(jsonPath("$.aprobadoPor").value("Daniel Aedo"));
     }
 }
 

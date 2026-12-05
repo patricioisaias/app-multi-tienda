@@ -11,6 +11,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
@@ -19,7 +20,10 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.example.multitienda.data.local.AppDatabase
 import com.example.multitienda.data.repository.TiendaRepository
+import com.example.multitienda.modelo.PerfilAcceso
+import com.example.multitienda.ui.screens.admin.AdminUsuariosScreen
 import com.example.multitienda.ui.screens.auth.LoginScreen
 import com.example.multitienda.ui.screens.auth.RecuperarPasswordScreen
 import com.example.multitienda.ui.screens.auth.RegistroUsuarioScreen
@@ -34,6 +38,7 @@ import com.example.multitienda.ui.screens.home.MenuPrincipalScreen
 import com.example.multitienda.ui.screens.home.PerfilUsuarioScreen
 import com.example.multitienda.ui.screens.home.SeleccionTiendaScreen
 import com.example.multitienda.ui.screens.inventario.DiferenciasStockScreen
+import com.example.multitienda.ui.screens.inventario.SolicitudesBodegaScreen
 import com.example.multitienda.ui.screens.operador.FormularioAjusteScreen
 import com.example.multitienda.ui.screens.operador.ResumenMovimientoScreen
 import com.example.multitienda.ui.screens.scanner.EntradaManualCodigoScreen
@@ -49,6 +54,8 @@ fun AppNavigation() {
     var rolActual by rememberSaveable { mutableStateOf("Operador") }
 
     val tiendas by TiendaRepository.tiendas.collectAsState()
+    val movimientoDao = remember(context) { AppDatabase.getDatabase(context).movimientoDAO() }
+    val solicitudesPendientes by movimientoDao.contarPendientes().collectAsState(initial = 0)
 
     // Cargar estado persistido de tiendas habilitadas y sincronizar con MS-1 al iniciar
     LaunchedEffect(Unit) {
@@ -56,10 +63,10 @@ fun AppNavigation() {
         TiendaRepository.sincronizarDesdeServidor(context)
     }
 
-    // Si la tienda actual fue suspendida por el perfil Gerencial, reasignar a la primera tienda habilitada
+    // Si la tienda actual fue suspendida por el Admin, reasignar a la primera tienda habilitada
     LaunchedEffect(tiendas, rolActual) {
-        val esGerencial = rolActual.contains("Gerencial", ignoreCase = true) || rolActual.contains("Gerente", ignoreCase = true)
-        if (!esGerencial) {
+        val perfil = PerfilAcceso.desdeRol(rolActual)
+        if (!perfil.operaEnRedGlobal()) {
             tiendaActual = TiendaRepository.obtenerTiendaActivaValida(context, tiendaActual)
         }
     }
@@ -91,14 +98,14 @@ fun AppNavigation() {
             )
         }
 
-        // 2. Login
+        // 2. Login (el registro de usuarios es exclusivo del rol Admin)
         composable(AppRoutes.LOGIN) {
             LoginScreen(
                 onLoginSuccess = { nombre, puesto, _ ->
                     usuarioActual = nombre
                     rolActual = puesto
-                    val esGerencial = puesto.contains("Gerencial", ignoreCase = true) || puesto.contains("Gerente", ignoreCase = true)
-                    tiendaActual = if (esGerencial) {
+                    val perfil = PerfilAcceso.desdeRol(puesto)
+                    tiendaActual = if (perfil.operaEnRedGlobal()) {
                         "Red Comercial Multi-Tienda"
                     } else {
                         TiendaRepository.obtenerTiendaActivaValida(context, tiendaActual)
@@ -107,16 +114,13 @@ fun AppNavigation() {
                         popUpTo(AppRoutes.LOGIN) { inclusive = true }
                     }
                 },
-                onNavigateToRegistro = {
-                    navController.navigate(AppRoutes.REGISTRO)
-                },
                 onNavigateToRecuperar = {
                     navController.navigate(AppRoutes.RECUPERAR_PASSWORD)
                 }
             )
         }
 
-        // 2.1 Registro de Usuario (Fase 2 - Patricio)
+        // 2.1 Registro de Usuario (accesible solo desde Gestión de Usuarios del rol Admin)
         composable(AppRoutes.REGISTRO) {
             RegistroUsuarioScreen(
                 onRegistroExitoso = {
@@ -128,7 +132,7 @@ fun AppNavigation() {
             )
         }
 
-        // 2.2 Recuperación de Contraseña (Fase 2 - Daniel)
+        // 2.2 Recuperación de Contraseña
         composable(AppRoutes.RECUPERAR_PASSWORD) {
             RecuperarPasswordScreen(
                 onRecuperado = {
@@ -140,7 +144,7 @@ fun AppNavigation() {
             )
         }
 
-        // 3. Selección de Tienda
+        // 3. Selección de Tienda (Operador y Bodega eligen sucursal habilitada)
         composable(AppRoutes.TIENDAS) {
             SeleccionTiendaScreen(
                 onTiendaSeleccionada = { tienda ->
@@ -161,6 +165,7 @@ fun AppNavigation() {
                 usuario = usuarioActual,
                 rol = rolActual,
                 tiendaActiva = tiendaActual,
+                solicitudesPendientes = solicitudesPendientes,
                 onNavigateToScanner = {
                     navController.navigate(AppRoutes.SCANNER)
                 },
@@ -185,8 +190,11 @@ fun AppNavigation() {
                 onNavigateToDashboard = {
                     navController.navigate(AppRoutes.DASHBOARD)
                 },
-                onNavigateToHistorial = {
-                    navController.navigate(InventarioRoutes.HISTORIAL)
+                onNavigateToSolicitudesBodega = {
+                    navController.navigate(AppRoutes.SOLICITUDES_BODEGA)
+                },
+                onNavigateToAdminUsuarios = {
+                    navController.navigate(AppRoutes.ADMIN_USUARIOS)
                 },
                 onNavigateToAdminTiendas = {
                     navController.navigate(AppRoutes.ADMIN_TIENDAS)
@@ -203,7 +211,7 @@ fun AppNavigation() {
             )
         }
 
-        // 5. Formulario de Ajuste
+        // 5. Formulario de Solicitud de Movimiento (Operador -> Bodega)
         composable(
             route = AppRoutes.AJUSTE,
             arguments = listOf(navArgument("codigo") { type = NavType.StringType })
@@ -214,6 +222,7 @@ fun AppNavigation() {
             FormularioAjusteScreen(
                 codigoInicial = codigoLimpio,
                 tienda = tiendaActual,
+                solicitante = usuarioActual,
                 onAbrirScanner = {
                     navController.navigate(AppRoutes.SCANNER)
                 },
@@ -229,7 +238,7 @@ fun AppNavigation() {
             )
         }
 
-        // 6. Resumen de Movimiento Confirmado
+        // 6. Resumen de Solicitud Enviada
         composable(
             route = AppRoutes.RESUMEN,
             arguments = listOf(
@@ -266,7 +275,7 @@ fun AppNavigation() {
 
         // 7. Perfil de Usuario
         composable(AppRoutes.PERFIL) {
-            val esGerencial = rolActual.contains("Gerencial", ignoreCase = true) || rolActual.contains("Gerente", ignoreCase = true)
+            val perfil = PerfilAcceso.desdeRol(rolActual)
             PerfilUsuarioScreen(
                 usuario = usuarioActual,
                 rol = rolActual,
@@ -275,9 +284,9 @@ fun AppNavigation() {
                     navController.navigate(AppRoutes.EDITAR_PERFIL)
                 },
                 onCambiarTienda = {
-                    if (esGerencial) {
+                    if (perfil.puedeAdministrarTiendas()) {
                         navController.navigate(AppRoutes.ADMIN_TIENDAS)
-                    } else {
+                    } else if (perfil.puedeSeleccionarTienda()) {
                         navController.navigate(AppRoutes.TIENDAS)
                     }
                 },
@@ -292,7 +301,7 @@ fun AppNavigation() {
             )
         }
 
-        // 7.1 Modificación de Perfil (Fase 2 - Angelo)
+        // 7.1 Modificación de Perfil
         composable(AppRoutes.EDITAR_PERFIL) {
             EditarPerfilScreen(
                 nombreActual = usuarioActual,
@@ -300,9 +309,8 @@ fun AppNavigation() {
                 onPerfilActualizado = { nuevoNombre, nuevoPuesto ->
                     usuarioActual = nuevoNombre
                     rolActual = nuevoPuesto
-                    val esGerencial = nuevoPuesto.contains("Gerencial", ignoreCase = true) ||
-                        nuevoPuesto.contains("Gerente", ignoreCase = true)
-                    tiendaActual = if (esGerencial) {
+                    val perfilNuevo = PerfilAcceso.desdeRol(nuevoPuesto)
+                    tiendaActual = if (perfilNuevo.operaEnRedGlobal()) {
                         "Red Comercial Multi-Tienda"
                     } else {
                         TiendaRepository.obtenerTiendaActivaValida(context, tiendaActual)
@@ -318,8 +326,31 @@ fun AppNavigation() {
         inventarioNavGraph(
             navController = navController,
             tienda = tiendaActual,
-            rol = rolActual
+            rol = rolActual,
+            usuario = usuarioActual
         )
+
+        // --- Gestión de Usuarios (Exclusivo Admin) ---
+        composable(AppRoutes.ADMIN_USUARIOS) {
+            AdminUsuariosScreen(
+                onAgregarUsuario = {
+                    navController.navigate(AppRoutes.REGISTRO)
+                },
+                onVolver = {
+                    navController.popBackStack()
+                }
+            )
+        }
+
+        // --- Solicitudes de Movimientos y Reposición (Exclusivo Encargado de Bodega) ---
+        composable(AppRoutes.SOLICITUDES_BODEGA) {
+            SolicitudesBodegaScreen(
+                usuarioActual = usuarioActual,
+                onVolver = {
+                    navController.popBackStack()
+                }
+            )
+        }
 
         // --- Recursos Nativos, Scanner y Gerencial ---
 
@@ -381,13 +412,13 @@ fun AppNavigation() {
             )
         }
 
-        // Dashboard Gerencial
+        // Dashboard Gerencial (solo CLP + acceso a Exportar Reportes)
         composable(AppRoutes.DASHBOARD) {
             DashboardGerencialScreen(
                 usuario = usuarioActual,
                 rolActual = rolActual,
-                onNavigateToAlertas = {
-                    navController.navigate("alertas")
+                onNavigateToExportar = {
+                    navController.navigate(AppRoutes.EXPORTAR_REPORTES)
                 },
                 onVolver = {
                     navController.popBackStack()
@@ -400,7 +431,7 @@ fun AppNavigation() {
             )
         }
 
-        // Alertas de Quiebre de Stock
+        // Alertas de Quiebre de Stock (Operador solicita reposición pendiente)
         composable("alertas") {
             AlertasQuiebreScreen(
                 onDeclararReposicion = { id ->
@@ -412,7 +443,7 @@ fun AppNavigation() {
             )
         }
 
-        // Declarar Reposición
+        // Solicitar Reposición (envía solicitud PENDIENTE al Encargado de Bodega)
         composable(
             route = "reposicion/{id}",
             arguments = listOf(navArgument("id") { type = NavType.IntType })
@@ -421,13 +452,14 @@ fun AppNavigation() {
             DeclararReposicionScreen(
                 productoId = prodId,
                 tiendaActiva = tiendaActual,
+                solicitante = usuarioActual,
                 onVolver = {
                     navController.popBackStack()
                 }
             )
         }
 
-        // Administración de Tiendas (Gerencial)
+        // Administración de Tiendas (Exclusivo Admin)
         composable(AppRoutes.ADMIN_TIENDAS) {
             AdminTiendasScreen(
                 onVolver = {
@@ -436,7 +468,7 @@ fun AppNavigation() {
             )
         }
 
-        // Exportar Reportes (Gerencial)
+        // Exportar Reportes (Exclusivo Gerencial)
         composable(AppRoutes.EXPORTAR_REPORTES) {
             ExportarReportesScreen(
                 onVolver = {

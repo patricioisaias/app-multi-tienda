@@ -42,7 +42,6 @@ import com.example.multitienda.viewmodel.LoginViewModel
 @Composable
 fun LoginScreen(
     onLoginSuccess: (nombre: String, puesto: String, rol: String) -> Unit,
-    onNavigateToRegistro: () -> Unit = {},
     onNavigateToRecuperar: () -> Unit = {}
 ) {
     val viewModel: LoginViewModel = viewModel()
@@ -122,9 +121,9 @@ fun LoginScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     FilterChip(
-                        selected = state.rolSeleccionado == "Auditor",
-                        onClick = { viewModel.seleccionarPerfilRapido("Auditor") },
-                        label = { Text("3. Auditor", style = MaterialTheme.typography.bodySmall) },
+                        selected = state.rolSeleccionado == "Admin",
+                        onClick = { viewModel.seleccionarPerfilRapido("Admin") },
+                        label = { Text("3. Admin", style = MaterialTheme.typography.bodySmall) },
                         modifier = Modifier.weight(1f)
                     )
                     FilterChip(
@@ -175,15 +174,6 @@ fun LoginScreen(
         )
 
         Spacer(modifier = Modifier.height(8.dp))
-
-        TextButton(onClick = onNavigateToRegistro) {
-            Text(
-                text = "¿No tienes cuenta? Registrar nuevo usuario",
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.primary
-            )
-        }
 
         TextButton(onClick = onNavigateToRecuperar) {
             Text(

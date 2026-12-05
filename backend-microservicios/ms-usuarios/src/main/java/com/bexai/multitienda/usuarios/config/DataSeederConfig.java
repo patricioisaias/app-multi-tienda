@@ -20,11 +20,11 @@ public class DataSeederConfig {
                         new UsuarioEntity("test1@bexai.cl", "Patricio Céspedes", "Operador de Terreno", "Operador", "1234"),
                         new UsuarioEntity("test2@bexai.cl", "Daniel Aedo", "Encargado de Bodega", "Bodega", "1234"),
                         new UsuarioEntity("test3@bexai.cl", "Angelo Ponce", "Gerencial", "Gerencial", "1234"),
-                        new UsuarioEntity("test4@bexai.cl", "Sofía Morales", "Auditor de Calidad", "Auditor", "1234"),
+                        new UsuarioEntity("test4@bexai.cl", "Sofía Morales", "Administrador", "Admin", "1234"),
                         new UsuarioEntity("operador@bexai.cl", "Patricio Céspedes", "Operador de Terreno", "Operador", "1234"),
                         new UsuarioEntity("bodega@bexai.cl", "Daniel Aedo", "Encargado de Bodega", "Bodega", "1234"),
                         new UsuarioEntity("gerente@bexai.cl", "Angelo Ponce", "Gerencial", "Gerencial", "1234"),
-                        new UsuarioEntity("auditor@bexai.cl", "Sofía Morales", "Auditor de Calidad", "Auditor", "1234")
+                        new UsuarioEntity("admin@bexai.cl", "Sofía Morales", "Administrador", "Admin", "1234")
                 ));
             }
 

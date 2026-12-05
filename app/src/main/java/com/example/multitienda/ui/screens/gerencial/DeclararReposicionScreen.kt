@@ -57,6 +57,7 @@ import com.example.multitienda.viewmodel.ReposicionViewModel
 fun DeclararReposicionScreen(
     productoId: Int,
     tiendaActiva: String = "Bodega Pudahuel (Central)",
+    solicitante: String = "",
     onVolver: () -> Unit,
     viewModel: ReposicionViewModel = viewModel()
 ) {
@@ -195,10 +196,14 @@ fun DeclararReposicionScreen(
             }
 
             BotonAccion(
-                texto = "Confirmar Orden de Reposición",
+                texto = "Enviar Solicitud de Reposición",
                 isLoading = estado.cargando,
                 onClick = {
-                    viewModel.confirmarReposicion(tienda = tiendaActiva) {
+                    viewModel.confirmarReposicion(
+                        tienda = tiendaActiva,
+                        solicitante = solicitante,
+                        requiereAprobacion = true
+                    ) {
                         HapticFeedbackHelper.vibrarDoblePulso(context)
                         mostrarDialogoExito = true
                     }
@@ -230,9 +235,9 @@ fun DeclararReposicionScreen(
                         modifier = Modifier.size(48.dp)
                     )
                 },
-                title = { Text("¡Reposición Confirmada!") },
+                title = { Text("¡Solicitud Enviada!") },
                 text = {
-                    Text("Se ha registrado la orden de reposición y actualizado el stock en la base de datos Room con éxito.")
+                    Text("La solicitud de reposición quedó pendiente de confirmación por el Encargado de Bodega.")
                 },
                 confirmButton = {
                     Button(

@@ -33,7 +33,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.multitienda.modelo.PerfilAcceso
-import com.example.multitienda.modelo.PerfilGerencial
+import com.example.multitienda.modelo.PerfilAdmin
 import com.example.multitienda.modelo.PerfilOperador
 import com.example.multitienda.ui.components.CustomTextField
 import com.example.multitienda.ui.components.ProductoCard
@@ -58,9 +58,9 @@ fun CatalogoProductosScreen(
     val perfil = PerfilAcceso.desdeRol(rol)
 
     val tituloPantalla = when (perfil) {
-        is PerfilOperador -> "Conteo Físico — Catálogo"
-        is PerfilGerencial -> "Existencias Globales"
-        else -> "Catálogo de Productos"
+        is PerfilOperador -> "Stock Disponible — Terreno"
+        is PerfilAdmin -> "Verificar Catálogo"
+        else -> "Stock Disponible"
     }
 
     Column(
@@ -81,7 +81,7 @@ fun CatalogoProductosScreen(
         }
         Text(
             text = if (perfil is PerfilOperador) {
-                "${productos.size} producto(s) • Toque un artículo para registrar su conteo físico"
+                "${productos.size} producto(s) • Consulta stock o toca un artículo para solicitar conteo"
             } else {
                 "${productos.size} producto(s) en inventario (${perfil.tituloPuesto})"
             },

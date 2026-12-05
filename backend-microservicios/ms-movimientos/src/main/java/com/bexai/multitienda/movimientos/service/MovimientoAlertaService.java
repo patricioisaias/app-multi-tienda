@@ -1,5 +1,6 @@
 package com.bexai.multitienda.movimientos.service;
 
+import com.bexai.multitienda.movimientos.dto.ActualizarEstadoMovimientoRequest;
 import com.bexai.multitienda.movimientos.dto.AlertaQuiebreResponse;
 import com.bexai.multitienda.movimientos.dto.MovimientoRequest;
 import com.bexai.multitienda.movimientos.model.MovimientoEntity;
@@ -47,29 +48,16 @@ public class MovimientoAlertaService {
                 ? request.getFechaMillis()
                 : System.currentTimeMillis();
 
-        // Actualizar stock del producto si existe en la tabla de stock para alertas en tiempo real
-        productoAlertaRepository.findByCodigoBarras(codigoLimpio).ifPresent(producto -> {
-            String tipoNorm = tipoLimpio.toLowerCase(Locale.ROOT);
-            int nuevoStock = producto.getStock();
+        String estadoFinal = (request.getEstado() != null && !request.getEstado().isBlank())
+                ? request.getEstado().trim().toUpperCase(Locale.ROOT)
+                : "ACREDITADO";
+        String solicitanteLimpio = request.getSolicitante() != null ? request.getSolicitante().trim() : "";
+        String aprobadoPorLimpio = request.getAprobadoPor() != null ? request.getAprobadoPor().trim() : "";
 
-            if (tipoNorm.contains("salida") || tipoNorm.contains("merma")) {
-                if (request.getCantidad() > producto.getStock()) {
-                    throw new IllegalArgumentException(
-                            "Stock insuficiente para " + producto.getNombre()
-                                    + " (disponible: " + producto.getStock() + ")"
-                    );
-                }
-                nuevoStock = producto.getStock() - request.getCantidad();
-            } else if (tipoNorm.contains("conteo")) {
-                nuevoStock = request.getCantidad();
-            } else {
-                // Entrada o Reposicion
-                nuevoStock = producto.getStock() + request.getCantidad();
-            }
-
-            producto.setStock(nuevoStock);
-            productoAlertaRepository.save(producto);
-        });
+        // Solo aplicar cambio de stock si el movimiento ingresa directamente como ACREDITADO
+        if ("ACREDITADO".equals(estadoFinal)) {
+            aplicarCambioStock(codigoLimpio, tipoLimpio, request.getCantidad());
+        }
 
         MovimientoEntity movimiento = new MovimientoEntity(
                 codigoLimpio,
@@ -79,8 +67,64 @@ public class MovimientoAlertaService {
                 tiendaLimpia,
                 fecha
         );
+        movimiento.setEstado(estadoFinal);
+        movimiento.setSolicitante(solicitanteLimpio);
+        movimiento.setAprobadoPor(aprobadoPorLimpio);
 
         return movimientoRepository.save(movimiento);
+    }
+
+    @Transactional
+    public MovimientoEntity actualizarEstadoMovimiento(Long id, ActualizarEstadoMovimientoRequest request) {
+        MovimientoEntity movimiento = movimientoRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("No existe un movimiento con id: " + id));
+
+        String nuevoEstado = request.getEstado().trim().toUpperCase(Locale.ROOT);
+        if (!"ACREDITADO".equals(nuevoEstado) && !"RECHAZADO".equals(nuevoEstado)) {
+            throw new IllegalArgumentException("Estado invalido: " + nuevoEstado);
+        }
+
+        int cantidadFinal = request.getCantidad() != null && request.getCantidad() > 0
+                ? request.getCantidad()
+                : movimiento.getCantidad();
+
+        if ("PENDIENTE".equalsIgnoreCase(movimiento.getEstado()) && "ACREDITADO".equals(nuevoEstado)) {
+            aplicarCambioStock(movimiento.getCodigoBarras(), movimiento.getTipo(), cantidadFinal);
+        }
+
+        movimiento.setEstado(nuevoEstado);
+        movimiento.setCantidad(cantidadFinal);
+        if (request.getMotivo() != null && !request.getMotivo().isBlank()) {
+            movimiento.setMotivo(request.getMotivo().trim());
+        }
+        if (request.getAprobadoPor() != null && !request.getAprobadoPor().isBlank()) {
+            movimiento.setAprobadoPor(request.getAprobadoPor().trim());
+        }
+        return movimientoRepository.save(movimiento);
+    }
+
+    private void aplicarCambioStock(String codigoBarras, String tipo, int cantidad) {
+        productoAlertaRepository.findByCodigoBarras(codigoBarras).ifPresent(producto -> {
+            String tipoNorm = tipo.toLowerCase(Locale.ROOT);
+            int nuevoStock = producto.getStock();
+
+            if (tipoNorm.contains("salida") || tipoNorm.contains("merma")) {
+                if (cantidad > producto.getStock()) {
+                    throw new IllegalArgumentException(
+                            "Stock insuficiente para " + producto.getNombre()
+                                    + " (disponible: " + producto.getStock() + ")"
+                    );
+                }
+                nuevoStock = producto.getStock() - cantidad;
+            } else if (tipoNorm.contains("conteo")) {
+                nuevoStock = cantidad;
+            } else {
+                nuevoStock = producto.getStock() + cantidad;
+            }
+
+            producto.setStock(nuevoStock);
+            productoAlertaRepository.save(producto);
+        });
     }
 
     @Transactional

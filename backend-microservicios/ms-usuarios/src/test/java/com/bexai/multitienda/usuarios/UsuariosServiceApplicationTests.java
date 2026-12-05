@@ -73,7 +73,7 @@ class UsuariosServiceApplicationTests {
                   "nombre": "Camila Rojas",
                   "email": "camila.rojas@bexai.cl",
                   "password": "abcd",
-                  "rol": "Auditor"
+                  "rol": "Admin"
                 }
                 """;
 
@@ -82,7 +82,7 @@ class UsuariosServiceApplicationTests {
                         .content(registroPayload))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.email").value("camila.rojas@bexai.cl"))
-                .andExpect(jsonPath("$.puesto").value("Auditor de Calidad"));
+                .andExpect(jsonPath("$.puesto").value("Administrador"));
 
         // Intentar duplicado debe retornar 409 Conflict
         mockMvc.perform(post("/api/usuarios/registro")
@@ -116,12 +116,12 @@ class UsuariosServiceApplicationTests {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(loginNuevo))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.rol").value("Auditor"));
+                .andExpect(jsonPath("$.rol").value("Admin"));
     }
 
     @Test
     void actualizarPerfilPorId_modificaNombreYRol() throws Exception {
-        // Actualizamos la cuenta alias (ID 8 - auditor@bexai.cl) para no interferir con test1@bexai.cl
+        // Actualizamos la cuenta alias (ID 8 - admin@bexai.cl) para no interferir con test1@bexai.cl
         String actualizarPayload = """
                 {
                   "nombre": "Sofia Morales Actualizada",

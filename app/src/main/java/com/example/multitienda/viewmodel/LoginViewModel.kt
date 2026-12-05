@@ -90,7 +90,7 @@ class LoginViewModel internal constructor(
         val (email, pass) = when (rol) {
             "Operador" -> "test1@bexai.cl" to "1234"
             "Bodega" -> "test2@bexai.cl" to "1234"
-            "Auditor" -> "test4@bexai.cl" to "1234"
+            "Admin" -> "test4@bexai.cl" to "1234"
             "Gerencial" -> "test3@bexai.cl" to "1234"
             else -> "" to ""
         }

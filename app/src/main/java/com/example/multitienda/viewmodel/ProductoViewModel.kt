@@ -218,7 +218,14 @@ class ProductoViewModel @JvmOverloads constructor(
         }
     }
 
-    fun registrarConteo(id: Int, nuevoStockTexto: String, tienda: String, motivo: String) {
+    fun registrarConteo(
+        id: Int,
+        nuevoStockTexto: String,
+        tienda: String,
+        motivo: String,
+        solicitante: String = "",
+        requiereAprobacion: Boolean = false
+    ) {
         val nuevoStock = nuevoStockTexto.trim().toIntOrNull()
         if (nuevoStock == null || nuevoStock < 0) {
             _conteoError.value = "Ingrese un conteo válido (0 o más)"
@@ -229,15 +236,26 @@ class ProductoViewModel @JvmOverloads constructor(
         viewModelScope.launch {
             val producto = productoRepository.obtenerPorId(id) ?: return@launch
             val diferencia = nuevoStock - producto.stock
-            productoRepository.actualizarStock(producto.id, nuevoStock)
-            registrarMovimiento(
-                codigo = producto.codigoBarras,
-                tipo = "Conteo",
-                cantidad = diferencia,
-                motivo = motivo.ifBlank { "Conteo físico" },
-                tienda = tienda
+            if (!requiereAprobacion) {
+                productoRepository.actualizarStock(producto.id, nuevoStock)
+                _detalle.value = producto.copy(stock = nuevoStock)
+            }
+            movimientoRepository.registrar(
+                Movimiento(
+                    codigoBarras = producto.codigoBarras,
+                    tipo = "Conteo",
+                    cantidad = diferencia,
+                    motivo = motivo.ifBlank { "Conteo físico" },
+                    tienda = tienda,
+                    estado = if (requiereAprobacion) {
+                        Movimiento.ESTADO_PENDIENTE
+                    } else {
+                        Movimiento.ESTADO_ACREDITADO
+                    },
+                    solicitante = solicitante.trim(),
+                    cantidadSolicitada = nuevoStock
+                )
             )
-            _detalle.value = producto.copy(stock = nuevoStock)
             _conteoGuardado.value = true
         }
     }

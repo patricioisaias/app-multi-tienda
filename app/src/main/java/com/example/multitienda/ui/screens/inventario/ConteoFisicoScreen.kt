@@ -44,6 +44,8 @@ import com.example.multitienda.viewmodel.ProductoViewModel
 fun ConteoFisicoScreen(
     productoId: Int,
     tienda: String = "",
+    solicitante: String = "",
+    requiereAprobacion: Boolean = false,
     viewModel: ProductoViewModel = viewModel(),
     onRegistrado: () -> Unit = {},
     onVolver: () -> Unit = {}
@@ -72,12 +74,22 @@ fun ConteoFisicoScreen(
         conteo = conteo,
         motivo = motivo,
         error = error,
+        requiereAprobacion = requiereAprobacion,
         onConteoChange = {
             conteo = it
             viewModel.limpiarErrorConteo()
         },
         onMotivoChange = { motivo = it },
-        onRegistrar = { viewModel.registrarConteo(productoId, conteo, tienda, motivo) },
+        onRegistrar = {
+            viewModel.registrarConteo(
+                id = productoId,
+                nuevoStockTexto = conteo,
+                tienda = tienda,
+                motivo = motivo,
+                solicitante = solicitante,
+                requiereAprobacion = requiereAprobacion
+            )
+        },
         onVolver = onVolver
     )
 }
@@ -88,6 +100,7 @@ private fun ConteoContenido(
     conteo: String,
     motivo: String,
     error: String?,
+    requiereAprobacion: Boolean = false,
     onConteoChange: (String) -> Unit,
     onMotivoChange: (String) -> Unit,
     onRegistrar: () -> Unit,
@@ -181,7 +194,7 @@ private fun ConteoContenido(
         Spacer(modifier = Modifier.height(24.dp))
 
         BotonAccion(
-            texto = "Registrar Conteo",
+            texto = if (requiereAprobacion) "Enviar Conteo a Bodega" else "Registrar Conteo",
             onClick = onRegistrar
         )
 
