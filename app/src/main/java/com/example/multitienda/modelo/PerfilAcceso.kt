@@ -37,7 +37,8 @@ abstract class PerfilAcceso(
                 }
                 when {
                     limpio.contains("Gerencial", ignoreCase = true) ||
-                        limpio.contains("Gerente", ignoreCase = true) -> PerfilGerencial()
+                            limpio.contains("Gerente", ignoreCase = true) -> PerfilGerencial()
+
                     limpio.contains("Auditor", ignoreCase = true) -> PerfilAuditor()
                     limpio.contains("Bodega", ignoreCase = true) -> PerfilBodega()
                     else -> PerfilOperador()
