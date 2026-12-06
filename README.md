@@ -51,7 +51,9 @@ MultiTienda/
 │   ├── ms-movimientos/          # Puerto 8083 — Movimientos, auditoría y alertas
 │   └── iniciar-microservicios.bat
 ├── apk/                         # APK release firmado listo para instalar
-├── docs/RENDER_DESPLIEGUE.md    # Guía de despliegue en Render (Docker)
+├── docs/
+│   ├── GUIA_ESTUDIO_DEFENSA.md  # Guía completa de estudio y preparación de defensa
+│   └── RENDER_DESPLIEGUE.md     # Guía de despliegue en Render (Docker)
 └── render.yaml                  # Blueprint de despliegue en la nube
 ```
 
@@ -95,14 +97,19 @@ cd backend-microservicios\ms-movimientos; .\gradlew.bat bootRun
 
 ---
 
-## Pruebas y compilación del APK firmado
+## Pruebas, cobertura y compilación del APK firmado
+
+- **App Android:** **12/12 pruebas aprobadas** en 4 suites (`LogicaJunitTest`, `AutenticacionMockkTest`, `InventarioCoberturaTest`, `ProductoFormularioComposeTest`).
+- **Cobertura JaCoCo verificada (≥ 80%):** **85,32%** instrucciones · **91,14%** líneas · **80,22%** métodos · **94,74%** clases.
+- **Microservicios backend:** **17/17 pruebas aprobadas** (`ms-usuarios`: 7 · `ms-productos`: 4 · `ms-movimientos`: 6).
 
 ```powershell
 # Pruebas unitarias y Compose UI (Android)
 .\gradlew.bat :app:testDebugUnitTest
 
-# Reporte de cobertura JaCoCo
+# Reporte y verificación de cobertura JaCoCo (umbral mínimo 80%)
 .\gradlew.bat :app:jacocoTestReport
+.\gradlew.bat :app:jacocoTestCoverageVerification
 
 # Pruebas de integración del backend
 Set-Location backend-microservicios\ms-usuarios; .\gradlew.bat test
@@ -113,4 +120,4 @@ Set-Location ..\ms-movimientos; .\gradlew.bat test
 .\gradlew.bat :app:assembleRelease
 ```
 
-El APK firmado se encuentra en [`apk/multitienda-release-signed.apk`](apk/multitienda-release-signed.apk).
+El APK firmado se encuentra en [`apk/multitienda-release-signed.apk`](apk/multitienda-release-signed.apk). Para estudiar la arquitectura, flujos y preguntas de defensa, revisa [`docs/GUIA_ESTUDIO_DEFENSA.md`](docs/GUIA_ESTUDIO_DEFENSA.md).
