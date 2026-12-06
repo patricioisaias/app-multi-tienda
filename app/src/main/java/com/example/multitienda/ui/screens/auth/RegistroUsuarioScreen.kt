@@ -13,43 +13,39 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.multitienda.modelo.PerfilAcceso
+import com.example.multitienda.ui.components.BexCard
+import com.example.multitienda.ui.components.BexSectionHeader
+import com.example.multitienda.ui.components.BexTopBar
 import com.example.multitienda.ui.components.BotonAccion
 import com.example.multitienda.ui.components.CustomTextField
+import com.example.multitienda.ui.theme.BexDimensions
+import com.example.multitienda.ui.theme.BexShapes
+import com.example.multitienda.ui.theme.BexSpacing
 import com.example.multitienda.util.HapticFeedbackHelper
 import com.example.multitienda.viewmodel.LoginViewModel
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RegistroUsuarioScreen(
     onRegistroExitoso: () -> Unit,
@@ -61,14 +57,12 @@ fun RegistroUsuarioScreen(
     val perfilSeleccionado = PerfilAcceso.desdeRol(state.rolSeleccionado)
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                title = { Text("Registro de Usuario") },
-                navigationIcon = {
-                    IconButton(onClick = onVolver) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver")
-                    }
-                }
+            BexTopBar(
+                titulo = "Nuevo Usuario",
+                subtitulo = "Alta de cuenta y asignación de perfil",
+                onVolver = onVolver
             )
         }
     ) { paddingValues ->
@@ -76,132 +70,106 @@ fun RegistroUsuarioScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
-                .padding(horizontal = 24.dp, vertical = 12.dp)
+                .padding(horizontal = BexSpacing.lg, vertical = BexSpacing.sm)
                 .verticalScroll(rememberScrollState()),
-            horizontalAlignment = Alignment.CenterHorizontally
+            verticalArrangement = Arrangement.spacedBy(BexSpacing.md)
         ) {
-            Icon(
-                imageVector = Icons.Default.PersonAdd,
-                contentDescription = "Crear Cuenta",
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(48.dp)
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = "Crear Nueva Cuenta Corporativa",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary
-            )
-            Text(
-                text = "Complete sus datos y asigne el rol operativo dentro de MultiTienda BexAI",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            BexCard {
+                Column(
+                    modifier = Modifier.padding(BexSpacing.lg),
+                    verticalArrangement = Arrangement.spacedBy(BexSpacing.xs)
+                ) {
+                    BexSectionHeader(titulo = "Datos de la cuenta")
+                    Spacer(modifier = Modifier.height(BexSpacing.xs))
 
-            Spacer(modifier = Modifier.height(16.dp))
-
-            CustomTextField(
-                value = state.nombre,
-                onValueChange = viewModel::onRegistroNombreChange,
-                label = "Nombre y Apellido",
-                isError = state.errorNombre != null,
-                errorMessage = state.errorNombre,
-                leadingIcon = { Icon(Icons.Default.Person, contentDescription = "Nombre") }
-            )
-
-            CustomTextField(
-                value = state.email,
-                onValueChange = viewModel::onRegistroEmailChange,
-                label = "Correo corporativo (ej: usuario@bexai.cl)",
-                isError = state.errorEmail != null,
-                errorMessage = state.errorEmail,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-                leadingIcon = { Icon(Icons.Default.Email, contentDescription = "Correo") }
-            )
-
-            CustomTextField(
-                value = state.password,
-                onValueChange = viewModel::onRegistroPasswordChange,
-                label = "Contraseña (mínimo 4 caracteres)",
-                isError = state.errorPassword != null,
-                errorMessage = state.errorPassword,
-                visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                leadingIcon = { Icon(Icons.Default.Lock, contentDescription = "Contraseña") }
-            )
-
-            CustomTextField(
-                value = state.confirmarPassword,
-                onValueChange = viewModel::onRegistroConfirmarPasswordChange,
-                label = "Confirmar Contraseña",
-                isError = state.errorConfirmarPassword != null,
-                errorMessage = state.errorConfirmarPassword,
-                visualTransformation = PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                leadingIcon = { Icon(Icons.Default.Lock, contentDescription = "Confirmar") }
-            )
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-                )
-            ) {
-                Column(modifier = Modifier.padding(14.dp)) {
-                    Text(
-                        text = "Rol y Nivel de Privilegios:",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface
+                    CustomTextField(
+                        value = state.nombre,
+                        onValueChange = viewModel::onRegistroNombreChange,
+                        label = "Nombre y apellido",
+                        isError = state.errorNombre != null,
+                        errorMessage = state.errorNombre,
+                        leadingIcon = { Icon(Icons.Default.Person, contentDescription = "Nombre") }
                     )
-                    Spacer(modifier = Modifier.height(8.dp))
+
+                    CustomTextField(
+                        value = state.email,
+                        onValueChange = viewModel::onRegistroEmailChange,
+                        label = "Correo",
+                        isError = state.errorEmail != null,
+                        errorMessage = state.errorEmail,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                        leadingIcon = { Icon(Icons.Default.Email, contentDescription = "Correo") }
+                    )
+
+                    CustomTextField(
+                        value = state.password,
+                        onValueChange = viewModel::onRegistroPasswordChange,
+                        label = "Contraseña (mínimo 4 caracteres)",
+                        isError = state.errorPassword != null,
+                        errorMessage = state.errorPassword,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        leadingIcon = { Icon(Icons.Default.Lock, contentDescription = "Contraseña") }
+                    )
+
+                    CustomTextField(
+                        value = state.confirmarPassword,
+                        onValueChange = viewModel::onRegistroConfirmarPasswordChange,
+                        label = "Confirmar contraseña",
+                        isError = state.errorConfirmarPassword != null,
+                        errorMessage = state.errorConfirmarPassword,
+                        visualTransformation = PasswordVisualTransformation(),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        leadingIcon = { Icon(Icons.Default.Lock, contentDescription = "Confirmar") }
+                    )
+                }
+            }
+
+            BexCard {
+                Column(
+                    modifier = Modifier.padding(BexSpacing.lg),
+                    verticalArrangement = Arrangement.spacedBy(BexSpacing.sm)
+                ) {
+                    BexSectionHeader(
+                        titulo = "Perfil asignado",
+                        subtitulo = perfilSeleccionado.tituloPuesto
+                    )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(BexSpacing.sm)
                     ) {
                         FilterChip(
                             selected = state.rolSeleccionado == "Operador",
                             onClick = { viewModel.onRegistroRolChange("Operador") },
-                            label = { Text("1. Operador", style = MaterialTheme.typography.bodySmall) },
+                            label = { Text("Operador", style = MaterialTheme.typography.labelMedium) },
                             modifier = Modifier.weight(1f)
                         )
                         FilterChip(
                             selected = state.rolSeleccionado == "Bodega",
                             onClick = { viewModel.onRegistroRolChange("Bodega") },
-                            label = { Text("2. Bodega", style = MaterialTheme.typography.bodySmall) },
+                            label = { Text("Bodega", style = MaterialTheme.typography.labelMedium) },
                             modifier = Modifier.weight(1f)
                         )
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(BexSpacing.sm)
                     ) {
                         FilterChip(
                             selected = state.rolSeleccionado == "Admin",
                             onClick = { viewModel.onRegistroRolChange("Admin") },
-                            label = { Text("3. Admin", style = MaterialTheme.typography.bodySmall) },
+                            label = { Text("Admin", style = MaterialTheme.typography.labelMedium) },
                             modifier = Modifier.weight(1f)
                         )
                         FilterChip(
                             selected = state.rolSeleccionado == "Gerencial",
                             onClick = { viewModel.onRegistroRolChange("Gerencial") },
-                            label = { Text("4. Gerencial", style = MaterialTheme.typography.bodySmall) },
+                            label = { Text("Gerencial", style = MaterialTheme.typography.labelMedium) },
                             modifier = Modifier.weight(1f)
                         )
                     }
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = "${perfilSeleccionado.tituloPuesto} (Nivel ${perfilSeleccionado.nivelAcceso}): ${perfilSeleccionado.obtenerDescripcionResponsabilidad()}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                 }
             }
-
-            Spacer(modifier = Modifier.height(20.dp))
 
             BotonAccion(
                 texto = "Registrar Usuario",
@@ -209,14 +177,17 @@ fun RegistroUsuarioScreen(
                 onClick = viewModel::registrarUsuario
             )
 
-            Spacer(modifier = Modifier.height(8.dp))
-
             OutlinedButton(
                 onClick = onVolver,
-                modifier = Modifier.fillMaxWidth()
+                shape = BexShapes.medium,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(BexDimensions.buttonHeight)
             ) {
-                Text("Volver")
+                Text("Cancelar")
             }
+
+            Spacer(modifier = Modifier.height(BexSpacing.sm))
         }
 
         if (state.registroCompletado) {
@@ -231,13 +202,13 @@ fun RegistroUsuarioScreen(
                         imageVector = Icons.Default.CheckCircle,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(48.dp)
+                        modifier = Modifier.size(44.dp)
                     )
                 },
-                title = { Text("¡Cuenta Registrada!") },
+                title = { Text("Cuenta registrada") },
                 text = {
                     Text(
-                        "El usuario '${state.nombre}' (${state.email}) fue creado con el perfil '${perfilSeleccionado.tituloPuesto}'. Ya puede iniciar sesión."
+                        "El usuario '${state.nombre}' (${state.email}) fue creado con el perfil '${perfilSeleccionado.tituloPuesto}'."
                     )
                 },
                 confirmButton = {

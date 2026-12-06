@@ -31,6 +31,9 @@ private val DarkColorScheme = darkColorScheme(
     onBackground = BexOnBackgroundDark,
     surface = BexSurfaceDark,
     onSurface = BexOnSurfaceDark,
+    surfaceContainerLow = BexSurfaceContainerLowDark,
+    surfaceContainer = BexSurfaceContainerDark,
+    surfaceContainerHigh = BexSurfaceContainerHighDark,
     surfaceVariant = BexSurfaceVariantDark,
     onSurfaceVariant = BexOnSurfaceVariantDark,
     outline = BexOutlineDark,
@@ -58,6 +61,9 @@ private val LightColorScheme = lightColorScheme(
     onBackground = BexOnBackgroundLight,
     surface = BexSurfaceLight,
     onSurface = BexOnSurfaceLight,
+    surfaceContainerLow = BexSurfaceContainerLowLight,
+    surfaceContainer = BexSurfaceContainerLight,
+    surfaceContainerHigh = BexSurfaceContainerHighLight,
     surfaceVariant = BexSurfaceVariantLight,
     onSurfaceVariant = BexOnSurfaceVariantLight,
     outline = BexOutlineLight,
@@ -67,7 +73,6 @@ private val LightColorScheme = lightColorScheme(
 @Composable
 fun MultiTiendaTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
-    // Desactivado por defecto para mantener siempre la identidad corporativa BexAI MultiTienda
     dynamicColor: Boolean = false,
     content: @Composable () -> Unit
 ) {

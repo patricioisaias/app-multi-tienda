@@ -7,6 +7,7 @@ import com.example.multitienda.data.local.AppDatabase
 import com.example.multitienda.data.repository.MovimientoRepository
 import com.example.multitienda.data.repository.ProductoRepository
 import com.example.multitienda.modelo.Movimiento
+import com.example.multitienda.modelo.Producto
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -16,7 +17,10 @@ import kotlinx.coroutines.launch
 data class AjusteEstado(
     val cargando: Boolean = false,
     val error: String? = null,
-    val confirmado: Boolean = false
+    val confirmado: Boolean = false,
+    val productoSeleccionado: Producto? = null,
+    val buscandoProducto: Boolean = false,
+    val codigoConsultado: String = ""
 )
 
 class AjusteViewModel @JvmOverloads constructor(
@@ -38,6 +42,31 @@ class AjusteViewModel @JvmOverloads constructor(
         }
     }
 
+    fun buscarProductoPorCodigo(codigo: String) {
+        val limpio = codigo.trim()
+        if (limpio.isEmpty()) {
+            _estado.update {
+                it.copy(
+                    productoSeleccionado = null,
+                    buscandoProducto = false,
+                    codigoConsultado = ""
+                )
+            }
+            return
+        }
+        _estado.update { it.copy(buscandoProducto = true, codigoConsultado = limpio) }
+        viewModelScope.launch {
+            val producto = productoRepository.obtenerPorCodigo(limpio)
+            _estado.update {
+                if (it.codigoConsultado == limpio) {
+                    it.copy(productoSeleccionado = producto, buscandoProducto = false)
+                } else {
+                    it
+                }
+            }
+        }
+    }
+
     fun registrar(
         codigo: String,
         tipo: String,
@@ -49,21 +78,29 @@ class AjusteViewModel @JvmOverloads constructor(
     ) {
         val esConteo = tipo == "Ajuste / Conteo"
         if ((!esConteo && cantidad <= 0) || (esConteo && cantidad < 0)) {
-            _estado.value = AjusteEstado(
-                error = if (esConteo) "Ingrese una cantidad válida (0 o más)" else "Ingrese una cantidad válida mayor a 0"
-            )
+            _estado.update {
+                it.copy(
+                    cargando = false,
+                    confirmado = false,
+                    error = if (esConteo) "Ingrese una cantidad válida (0 o más)" else "Ingrese una cantidad válida mayor a 0"
+                )
+            }
             return
         }
 
-        _estado.value = AjusteEstado(cargando = true)
+        _estado.update { it.copy(cargando = true, error = null, confirmado = false) }
 
         viewModelScope.launch {
             try {
                 val producto = productoRepository.obtenerPorCodigo(codigo)
                 if (producto == null) {
-                    _estado.value = AjusteEstado(
-                        error = "No existe un producto con el código ${codigo.trim()}"
-                    )
+                    _estado.update {
+                        it.copy(
+                            cargando = false,
+                            productoSeleccionado = null,
+                            error = "No existe un producto con el código ${codigo.trim()}"
+                        )
+                    }
                     return@launch
                 }
 
@@ -72,9 +109,13 @@ class AjusteViewModel @JvmOverloads constructor(
 
                     "Salida" -> {
                         if (cantidad > producto.stock) {
-                            _estado.value = AjusteEstado(
-                                error = "Stock insuficiente: disponible ${producto.stock}"
-                            )
+                            _estado.update {
+                                it.copy(
+                                    cargando = false,
+                                    productoSeleccionado = producto,
+                                    error = "Stock insuficiente: disponible ${producto.stock}"
+                                )
+                            }
                             return@launch
                         }
                         (producto.stock - cantidad) to -cantidad
@@ -83,7 +124,13 @@ class AjusteViewModel @JvmOverloads constructor(
                     "Ajuste / Conteo" -> cantidad to (cantidad - producto.stock)
 
                     else -> {
-                        _estado.value = AjusteEstado(error = "Tipo de movimiento no válido")
+                        _estado.update {
+                            it.copy(
+                                cargando = false,
+                                productoSeleccionado = producto,
+                                error = "Tipo de movimiento no válido"
+                            )
+                        }
                         return@launch
                     }
                 }
@@ -109,11 +156,22 @@ class AjusteViewModel @JvmOverloads constructor(
                     )
                 )
 
-                _estado.value = AjusteEstado(confirmado = true)
+                _estado.update {
+                    it.copy(
+                        cargando = false,
+                        error = null,
+                        confirmado = true,
+                        productoSeleccionado = producto
+                    )
+                }
             } catch (e: Exception) {
-                _estado.value = AjusteEstado(
-                    error = "No se pudo registrar el ajuste: ${e.message ?: "error desconocido"}"
-                )
+                _estado.update {
+                    it.copy(
+                        cargando = false,
+                        confirmado = false,
+                        error = "No se pudo registrar el ajuste: ${e.message ?: "error desconocido"}"
+                    )
+                }
             }
         }
     }

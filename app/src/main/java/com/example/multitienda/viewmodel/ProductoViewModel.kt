@@ -5,7 +5,9 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.multitienda.data.local.AppDatabase
 import com.example.multitienda.data.repository.MovimientoRepository
+import com.example.multitienda.data.repository.ProductoExternoRepository
 import com.example.multitienda.data.repository.ProductoRepository
+import com.example.multitienda.data.repository.ResultadoProductoExterno
 import com.example.multitienda.modelo.Movimiento
 import com.example.multitienda.modelo.Producto
 import com.example.multitienda.modelo.ProductoFormModel
@@ -25,7 +27,8 @@ class ProductoViewModel @JvmOverloads constructor(
     ),
     private val movimientoRepository: MovimientoRepository = MovimientoRepository(
         AppDatabase.getDatabase(application).movimientoDAO()
-    )
+    ),
+    private val productoExternoRepository: ProductoExternoRepository = ProductoExternoRepository()
 ) : AndroidViewModel(application) {
 
     private val _busqueda = MutableStateFlow("")
@@ -59,6 +62,9 @@ class ProductoViewModel @JvmOverloads constructor(
 
     private val _conteoGuardado = MutableStateFlow(false)
     val conteoGuardado: StateFlow<Boolean> = _conteoGuardado.asStateFlow()
+
+    private val _estadoExterno = MutableStateFlow<ResultadoProductoExterno>(ResultadoProductoExterno.Inactivo)
+    val estadoExterno: StateFlow<ResultadoProductoExterno> = _estadoExterno.asStateFlow()
 
     init {
         viewModelScope.launch {
@@ -266,6 +272,87 @@ class ProductoViewModel @JvmOverloads constructor(
 
     fun limpiarErrorConteo() {
         _conteoError.value = null
+    }
+
+    /**
+     * Modificación directa de stock para el perfil Encargado de Bodega.
+     * Aplica el cambio en Room + ms-productos y deja trazabilidad acreditada en movimientos.
+     */
+    fun modificarStockDirecto(
+        id: Int,
+        nuevoStock: Int,
+        tipoMovimiento: String,
+        motivo: String,
+        tienda: String,
+        usuario: String
+    ) {
+        if (nuevoStock < 0) {
+            _conteoError.value = "El stock resultante no puede ser negativo"
+            return
+        }
+        _conteoError.value = null
+
+        viewModelScope.launch {
+            val producto = productoRepository.obtenerPorId(id) ?: return@launch
+            val diferencia = nuevoStock - producto.stock
+            productoRepository.actualizarStock(producto.id, nuevoStock)
+            movimientoRepository.registrar(
+                Movimiento(
+                    codigoBarras = producto.codigoBarras,
+                    tipo = tipoMovimiento,
+                    cantidad = diferencia,
+                    motivo = motivo.trim().ifBlank { "Modificación directa de stock en bodega" },
+                    tienda = tienda,
+                    estado = Movimiento.ESTADO_ACREDITADO,
+                    solicitante = usuario.trim(),
+                    aprobadoPor = usuario.trim(),
+                    cantidadSolicitada = nuevoStock
+                )
+            )
+            _detalle.value = producto.copy(stock = nuevoStock)
+            _conteoGuardado.value = true
+        }
+    }
+
+    fun consultarProductoExterno(codigo: String = _form.value.codigoBarras) {
+        val limpio = codigo.trim()
+        if (limpio.isEmpty()) {
+            _estadoExterno.value = ResultadoProductoExterno.Error("Ingrese o escanee un código de barras primero.")
+            return
+        }
+        _estadoExterno.value = ResultadoProductoExterno.Cargando
+        viewModelScope.launch {
+            val resultado = productoExternoRepository.consultarPorCodigo(limpio)
+            _estadoExterno.value = resultado
+            if (resultado is ResultadoProductoExterno.Encontrado) {
+                val info = resultado.info
+                _form.update { actual ->
+                    actual.copy(
+                        nombre = if (actual.nombre.isBlank()) info.nombre else actual.nombre,
+                        categoria = if (actual.categoria.isBlank()) info.categoria else actual.categoria,
+                        errorNombre = null,
+                        errorCategoria = null
+                    )
+                }
+            }
+        }
+    }
+
+    fun aplicarDatosExternosAlFormulario() {
+        val resultado = _estadoExterno.value as? ResultadoProductoExterno.Encontrado ?: return
+        val info = resultado.info
+        _form.update {
+            it.copy(
+                nombre = info.nombre,
+                categoria = info.categoria,
+                errorNombre = null,
+                errorCategoria = null
+            )
+        }
+    }
+
+    fun limpiarConsultaExterna() {
+        _estadoExterno.value = ResultadoProductoExterno.Inactivo
     }
 
     private suspend fun registrarMovimiento(

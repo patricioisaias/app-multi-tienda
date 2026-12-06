@@ -31,6 +31,7 @@ object RetrofitClient {
     private const val PUERTO_PRODUCTOS = 8082
     private const val PUERTO_MOVIMIENTOS = 8083
     private const val BASE_URL_MINDICADOR = "https://mindicador.cl/"
+    private const val BASE_URL_OPEN_FOOD_FACTS = "https://world.openfoodfacts.org/"
 
     /** En release siempre se consume el backend desplegado en Render. */
     private val usandoBackendNube: Boolean = !BuildConfig.DEBUG
@@ -146,6 +147,20 @@ object RetrofitClient {
             .client(okHttpExternoClient)
             .addConverterFactory(GsonConverterFactory.create())
             .build()
+    }
+
+    /** Retrofit para API Externa Pública de Productos: https://world.openfoodfacts.org/ */
+    val retrofitOpenFoodFacts: Retrofit by lazy {
+        Retrofit.Builder()
+            .baseUrl(BASE_URL_OPEN_FOOD_FACTS)
+            .client(okHttpExternoClient)
+            .addConverterFactory(GsonConverterFactory.create())
+            .build()
+    }
+
+    /** Servicio listo para consumir Open Food Facts v2 por código de barras */
+    val openFoodFactsApi: OpenFoodFactsApiService by lazy {
+        retrofitOpenFoodFacts.create(OpenFoodFactsApiService::class.java)
     }
 
     /** Servicio listo para consumir MS-1 (Usuarios, Auth y Tiendas) */

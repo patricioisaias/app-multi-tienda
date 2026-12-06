@@ -1,8 +1,9 @@
 package com.example.multitienda.ui.screens.inventario
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -11,18 +12,21 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -30,7 +34,13 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.multitienda.modelo.Movimiento
+import com.example.multitienda.ui.components.BexBadgeType
+import com.example.multitienda.ui.components.BexCard
+import com.example.multitienda.ui.components.BexEmptyState
+import com.example.multitienda.ui.components.BexStatusBadge
+import com.example.multitienda.ui.components.BexTopBar
 import com.example.multitienda.ui.components.CustomTextField
+import com.example.multitienda.ui.theme.BexSpacing
 import com.example.multitienda.ui.theme.MultiTiendaTheme
 import com.example.multitienda.viewmodel.HistorialViewModel
 import java.text.SimpleDateFormat
@@ -60,59 +70,76 @@ private fun HistorialContenido(
     onFiltroChange: (String) -> Unit,
     onVolver: () -> Unit
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(16.dp)
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onVolver) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver")
-            }
-            Text(
-                text = "Historial de Movimientos",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary
+    var tipoChip by remember { mutableStateOf("Todos") }
+    val tiposChip = listOf("Todos", "Entrada", "Salida", "Conteo")
+
+    val listaFiltrada = remember(movimientos, tipoChip) {
+        if (tipoChip == "Todos") movimientos
+        else movimientos.filter { it.tipo.contains(tipoChip, ignoreCase = true) }
+    }
+
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            BexTopBar(
+                titulo = "Historial de Movimientos",
+                subtitulo = "${listaFiltrada.size} registro(s)",
+                onVolver = onVolver
             )
         }
-        Text(
-            text = "${movimientos.size} movimiento(s) registrado(s)",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+    ) { paddingValues ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(paddingValues)
+                .padding(horizontal = BexSpacing.lg)
+        ) {
+            CustomTextField(
+                value = filtro,
+                onValueChange = onFiltroChange,
+                label = "Filtrar por código o tipo",
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = "Filtrar") }
+            )
 
-        Spacer(modifier = Modifier.height(8.dp))
-
-        CustomTextField(
-            value = filtro,
-            onValueChange = onFiltroChange,
-            label = "Filtrar por código o tipo",
-            leadingIcon = { Icon(Icons.Default.Search, contentDescription = "Filtrar") }
-        )
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        if (movimientos.isEmpty()) {
-            Box(
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f),
-                contentAlignment = Alignment.Center
+                    .horizontalScroll(rememberScrollState())
+                    .padding(vertical = BexSpacing.xs),
+                horizontalArrangement = Arrangement.spacedBy(BexSpacing.sm)
             ) {
-                Text(
-                    text = "Aún no hay movimientos registrados.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                tiposChip.forEach { opcion ->
+                    FilterChip(
+                        selected = tipoChip == opcion,
+                        onClick = { tipoChip = opcion },
+                        label = { Text(opcion, style = MaterialTheme.typography.labelMedium) }
+                    )
+                }
             }
-        } else {
-            LazyColumn(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                items(movimientos, key = { it.id }) { movimiento ->
-                    MovimientoCard(movimiento)
+
+            Spacer(modifier = Modifier.height(BexSpacing.xs))
+
+            if (listaFiltrada.isEmpty()) {
+                BexEmptyState(
+                    icono = Icons.Default.History,
+                    titulo = "Sin movimientos",
+                    descripcion = "Aún no existen movimientos para los filtros seleccionados.",
+                    accionTexto = if (filtro.isNotBlank() || tipoChip != "Todos") "Limpiar filtros" else null,
+                    onAccion = {
+                        onFiltroChange("")
+                        tipoChip = "Todos"
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+            } else {
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(bottom = BexSpacing.lg),
+                    verticalArrangement = Arrangement.spacedBy(BexSpacing.sm)
+                ) {
+                    items(listaFiltrada, key = { it.id }) { movimiento ->
+                        MovimientoCard(movimiento)
+                    }
                 }
             }
         }
@@ -121,75 +148,50 @@ private fun HistorialContenido(
 
 @Composable
 private fun MovimientoCard(movimiento: Movimiento) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainer
-        )
-    ) {
+    val signo = if (movimiento.cantidad >= 0) "+" else ""
+    val badgeTipo = when {
+        movimiento.cantidad > 0 -> BexBadgeType.SUCCESS
+        movimiento.cantidad < 0 -> BexBadgeType.ERROR
+        else -> BexBadgeType.NEUTRAL
+    }
+
+    BexCard {
         Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
+            modifier = Modifier.padding(BexSpacing.lg),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
                     text = movimiento.tipo,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
                 )
-                Text(
-                    text = formatearFecha(movimiento.fechaMillis),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                BexStatusBadge(
+                    texto = "$signo${movimiento.cantidad} uds",
+                    tipo = badgeTipo
                 )
             }
             Text(
-                text = "Estado: ${movimiento.estado}",
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold,
-                color = when (movimiento.estado) {
-                    Movimiento.ESTADO_PENDIENTE -> MaterialTheme.colorScheme.tertiary
-                    Movimiento.ESTADO_RECHAZADO -> MaterialTheme.colorScheme.error
-                    else -> MaterialTheme.colorScheme.primary
-                }
-            )
-            Text(
-                text = "Código: ${movimiento.codigoBarras}",
+                text = "SKU: ${movimiento.codigoBarras} · ${formatearFecha(movimiento.fechaMillis)}",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            Text(
-                text = "Cantidad: ${movimiento.cantidad}",
-                style = MaterialTheme.typography.bodyMedium
-            )
-            if (movimiento.solicitante.isNotBlank()) {
-                Text(
-                    text = "Solicitado por: ${movimiento.solicitante}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            if (movimiento.aprobadoPor.isNotBlank()) {
-                Text(
-                    text = "Resuelto por: ${movimiento.aprobadoPor}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
             if (movimiento.motivo.isNotBlank()) {
                 Text(
-                    text = "Motivo: ${movimiento.motivo}",
+                    text = movimiento.motivo,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurface
                 )
             }
             if (movimiento.tienda.isNotBlank()) {
                 Text(
-                    text = "Tienda: ${movimiento.tienda}",
-                    style = MaterialTheme.typography.bodySmall,
+                    text = movimiento.tienda,
+                    style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -204,7 +206,7 @@ private fun formatearFecha(millis: Long): String {
 
 @Preview(showBackground = true)
 @Composable
-private fun HistorialMovimientosPreview() {
+private fun HistorialPreview() {
     MultiTiendaTheme {
         HistorialContenido(
             movimientos = listOf(
@@ -212,19 +214,17 @@ private fun HistorialMovimientosPreview() {
                     id = 1,
                     codigoBarras = "7801234567890",
                     tipo = "Entrada",
-                    cantidad = 24,
-                    motivo = "Creación de producto",
-                    tienda = "Bodega Pudahuel (Central)",
-                    fechaMillis = 1_760_000_000_000
+                    cantidad = 15,
+                    motivo = "Reposición de bodega",
+                    tienda = "Bodega Pudahuel"
                 ),
                 Movimiento(
                     id = 2,
-                    codigoBarras = "7804443332221",
+                    codigoBarras = "7801234567891",
                     tipo = "Conteo",
                     cantidad = -3,
-                    motivo = "Conteo físico en pasillo",
-                    tienda = "Sucursal Santiago Centro",
-                    fechaMillis = 1_760_100_000_000
+                    motivo = "Merma detectada",
+                    tienda = "Tienda Providencia"
                 )
             ),
             filtro = "",

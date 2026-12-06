@@ -4,6 +4,10 @@ package com.example.multitienda.modelo
  * Jerarquía de Programación Orientada a Objetos (POO) que implementa
  * Abstracción, Herencia, Polimorfismo y Manejo de Excepciones (Indicador IE 1.3.1)
  * para gestionar los 4 roles de usuario con privilegios diferenciados.
+ *
+ * Nota sobre [nivelAcceso]: es una clasificación interna de jerarquía de permisos
+ * (1 = Operador, 2 = Bodega, 3 = Admin, 4 = Gerencial) usada exclusivamente por la
+ * lógica de dominio y pruebas; no se expone como etiqueta técnica en la interfaz.
  */
 abstract class PerfilAcceso(
     val codigoRol: String,
@@ -16,6 +20,7 @@ abstract class PerfilAcceso(
 
     open fun puedeCrearEditarEliminarProductos(): Boolean = false
     open fun puedeConsultarCatalogo(): Boolean = false
+    open fun puedeModificarStockDirecto(): Boolean = false
     open fun puedeRegistrarConteoFisico(): Boolean = false
     open fun puedeSolicitarMovimientos(): Boolean = false
     open fun puedeAcreditarMovimientos(): Boolean = false
@@ -79,6 +84,7 @@ class PerfilOperador : PerfilAcceso(
     )
 
     override fun puedeConsultarCatalogo(): Boolean = true
+    override fun puedeModificarStockDirecto(): Boolean = true
     override fun puedeRegistrarConteoFisico(): Boolean = true
     override fun puedeSolicitarMovimientos(): Boolean = true
     override fun puedeSeleccionarTienda(): Boolean = true
@@ -105,6 +111,7 @@ class PerfilBodega : PerfilAcceso(
     )
 
     override fun puedeConsultarCatalogo(): Boolean = true
+    override fun puedeModificarStockDirecto(): Boolean = true
     override fun puedeRegistrarConteoFisico(): Boolean = true
     override fun puedeAcreditarMovimientos(): Boolean = true
     override fun puedeControlarDiferencias(): Boolean = true

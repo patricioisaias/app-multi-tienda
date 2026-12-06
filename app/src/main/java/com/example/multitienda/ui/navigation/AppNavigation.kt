@@ -481,7 +481,7 @@ fun AppNavigation() {
         composable(AppRoutes.DIFERENCIAS_STOCK) {
             DiferenciasStockScreen(
                 onRectificar = { id ->
-                    navController.navigate(InventarioRoutes.conteo(id))
+                    navController.navigate(InventarioRoutes.modificarStock(id))
                 },
                 onVolver = {
                     navController.popBackStack()

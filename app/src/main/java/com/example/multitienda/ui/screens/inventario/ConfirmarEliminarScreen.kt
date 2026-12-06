@@ -1,6 +1,7 @@
 package com.example.multitienda.ui.screens.inventario
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -8,17 +9,16 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -31,6 +31,13 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.multitienda.modelo.Producto
+import com.example.multitienda.ui.components.BexCard
+import com.example.multitienda.ui.components.BexTopBar
+import com.example.multitienda.ui.components.BotonAccion
+import com.example.multitienda.ui.components.ProductoInfoCard
+import com.example.multitienda.ui.theme.BexDimensions
+import com.example.multitienda.ui.theme.BexShapes
+import com.example.multitienda.ui.theme.BexSpacing
 import com.example.multitienda.ui.theme.MultiTiendaTheme
 import com.example.multitienda.viewmodel.ProductoViewModel
 
@@ -65,96 +72,86 @@ private fun ConfirmarEliminarContenido(
     onConfirmar: () -> Unit,
     onVolver: () -> Unit
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(16.dp)
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onVolver) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver")
-            }
-            Text(
-                text = "Eliminar Producto",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            BexTopBar(
+                titulo = "Eliminar Producto",
+                onVolver = onVolver
             )
         }
-
-        Spacer(modifier = Modifier.height(16.dp))
-
+    ) { paddingValues ->
         if (producto == null) {
-            Text(
-                text = "Cargando producto...",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            return@Column
-        }
-
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.errorContainer
-            )
-        ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(paddingValues),
+                contentAlignment = Alignment.Center
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        Icons.Default.Warning,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onErrorContainer
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "Esta acción no se puede deshacer",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onErrorContainer
-                    )
-                }
-                Text(
-                    text = producto.nombre,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onErrorContainer
-                )
-                Text(
-                    text = "Código: ${producto.codigoBarras}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onErrorContainer
-                )
-                Text(
-                    text = "Stock actual: ${producto.stock}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onErrorContainer
-                )
+                CircularProgressIndicator(modifier = Modifier.size(32.dp))
             }
+            return@Scaffold
         }
 
-        Spacer(modifier = Modifier.height(24.dp))
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(paddingValues)
+                .padding(horizontal = BexSpacing.lg, vertical = BexSpacing.sm),
+            verticalArrangement = Arrangement.spacedBy(BexSpacing.md)
+        ) {
+            BexCard(
+                containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.65f),
+                borderColor = MaterialTheme.colorScheme.error.copy(alpha = 0.4f)
+            ) {
+                Row(
+                    modifier = Modifier.padding(BexSpacing.lg),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Warning,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(24.dp)
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column {
+                        Text(
+                            text = "Esta acción no se puede deshacer",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onErrorContainer
+                        )
+                        Text(
+                            text = "El producto se eliminará de forma permanente del catálogo.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer
+                        )
+                    }
+                }
+            }
 
-        Button(
-            onClick = onConfirmar,
-            modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.buttonColors(
+            ProductoInfoCard(producto = producto)
+
+            Spacer(modifier = Modifier.height(BexSpacing.sm))
+
+            BotonAccion(
+                texto = "Sí, eliminar producto",
                 containerColor = MaterialTheme.colorScheme.error,
-                contentColor = MaterialTheme.colorScheme.onError
+                contentColor = MaterialTheme.colorScheme.onError,
+                leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null) },
+                onClick = onConfirmar
             )
-        ) {
-            Text("Sí, eliminar producto")
-        }
 
-        Spacer(modifier = Modifier.height(8.dp))
-
-        OutlinedButton(
-            onClick = onVolver,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text("Cancelar")
+            OutlinedButton(
+                onClick = onVolver,
+                shape = BexShapes.medium,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(BexDimensions.buttonHeight)
+            ) {
+                Text("Cancelar")
+            }
         }
     }
 }

@@ -17,7 +17,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.example.multitienda.ui.theme.BexDimensions
+import com.example.multitienda.ui.theme.BexShapes
 
 @Composable
 fun BotonAccion(
@@ -26,17 +29,24 @@ fun BotonAccion(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     isLoading: Boolean = false,
+    containerColor: Color = MaterialTheme.colorScheme.primary,
+    contentColor: Color = MaterialTheme.colorScheme.onPrimary,
     leadingIcon: @Composable (() -> Unit)? = null
 ) {
     Button(
         onClick = onClick,
         enabled = enabled && !isLoading,
+        shape = BexShapes.medium,
         modifier = modifier
             .fillMaxWidth()
-            .height(50.dp),
+            .height(BexDimensions.buttonHeight),
         colors = ButtonDefaults.buttonColors(
-            containerColor = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary
+            containerColor = containerColor,
+            contentColor = contentColor
+        ),
+        elevation = ButtonDefaults.buttonElevation(
+            defaultElevation = 0.dp,
+            pressedElevation = 1.dp
         )
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -44,7 +54,7 @@ fun BotonAccion(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(
                         modifier = Modifier.size(20.dp),
-                        color = MaterialTheme.colorScheme.onPrimary,
+                        color = contentColor,
                         strokeWidth = 2.dp
                     )
                     Spacer(modifier = Modifier.width(8.dp))
@@ -61,4 +71,3 @@ fun BotonAccion(
         }
     }
 }
-

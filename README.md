@@ -71,11 +71,12 @@ La guía paso a paso, verificación de endpoints y solución de problemas está 
 ---
 
 
-## API Externa Pública Consumida vía Retrofit (`IE 3.1.3`)
+## APIs Externas Públicas Consumidas vía Retrofit (`IE 3.1.3`)
 
-| Servicio | Endpoint | Método | Integración Visual en la App Android | Respaldo Offline |
+| Servicio | Endpoint | Método | Integración Visual en la App Android | Respaldo / Manejo de Errores |
 | :--- | :--- | :---: | :--- | :--- |
-| **Mindicador.cl (Banco Central de Chile)** | `https://mindicador.cl/api/dolar` | `GET` | Dólar Observado del día y conversión en tiempo real de precios y valorización total de inventario (**CLP → USD**) en `DashboardGerencialScreen.kt` y `DetalleProductoScreen.kt` mediante [`ExternalCurrencyApiService.kt`](app/src/main/java/com/example/multitienda/data/remote/ExternalCurrencyApiService.kt). | Valor referencial automático (`$950 CLP`) sin interrumpir la UI ni los microservicios propios. |
+| **Open Food Facts API v2** | `https://world.openfoodfacts.org/api/v2/product/{barcode}.json` | `GET` | Consulta en vivo de fichas de productos por código de barras (`Nombre`, `Marca`, `Categoría`, `Unidad/Contenido`) en [`ResultadoScannerScreen.kt`](app/src/main/java/com/example/multitienda/ui/screens/scanner/ResultadoScannerScreen.kt) y autocompletado en [`CrearProductoScreen.kt`](app/src/main/java/com/example/multitienda/ui/screens/inventario/CrearProductoScreen.kt) mediante [`OpenFoodFactsApiService.kt`](app/src/main/java/com/example/multitienda/data/remote/OpenFoodFactsApiService.kt) y [`ProductoExternoRepository.kt`](app/src/main/java/com/example/multitienda/data/repository/ProductoExternoRepository.kt). | Estados explícitos `Cargando`, `Encontrado`, `NoEncontrado` y `Error` con opción de reintento y carga manual sin bloquear la operación local. |
+| **Mindicador.cl (Banco Central de Chile)** | `https://mindicador.cl/api/dolar` | `GET` | Consulta del Dólar Observado del día mediante [`ExternalCurrencyApiService.kt`](app/src/main/java/com/example/multitienda/data/remote/ExternalCurrencyApiService.kt). | Valor referencial automático (`$950 CLP`) sin interrumpir la UI ni los microservicios propios. |
 
 ---
 

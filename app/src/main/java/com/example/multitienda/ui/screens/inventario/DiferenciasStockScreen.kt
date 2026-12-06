@@ -2,6 +2,7 @@ package com.example.multitienda.ui.screens.inventario
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,21 +14,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Rule
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -36,9 +30,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.multitienda.ui.components.BexBadgeType
+import com.example.multitienda.ui.components.BexCard
+import com.example.multitienda.ui.components.BexEmptyState
+import com.example.multitienda.ui.components.BexStatusBadge
+import com.example.multitienda.ui.components.BexTopBar
+import com.example.multitienda.ui.theme.BexShapes
+import com.example.multitienda.ui.theme.BexSpacing
 import com.example.multitienda.viewmodel.ProductoViewModel
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DiferenciasStockScreen(
     onRectificar: (Int) -> Unit,
@@ -48,151 +48,118 @@ fun DiferenciasStockScreen(
     val productos by viewModel.productos.collectAsState()
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                title = { Text("Control de Diferencias") },
-                navigationIcon = {
-                    IconButton(onClick = onVolver) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver")
-                    }
-                }
+            BexTopBar(
+                titulo = "Control de Diferencias",
+                subtitulo = "Comparación de stock actual vs mínimo",
+                onVolver = onVolver
             )
         }
     ) { paddingValues ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(paddingValues)
-                .padding(16.dp)
-        ) {
-            Text(
-                text = "Auditoría de Descalces Físicos",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary
+        if (productos.isEmpty()) {
+            BexEmptyState(
+                icono = Icons.Default.Inventory2,
+                titulo = "Sin productos registrados",
+                descripcion = "No hay artículos disponibles para auditar diferencias.",
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(paddingValues)
             )
-            Text(
-                text = "Identifica diferencias entre el stock teórico del sistema y las existencias contadas",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+        } else {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(paddingValues)
+                    .padding(horizontal = BexSpacing.lg),
+                contentPadding = PaddingValues(vertical = BexSpacing.sm),
+                verticalArrangement = Arrangement.spacedBy(BexSpacing.sm)
+            ) {
+                items(productos, key = { it.id }) { producto ->
+                    val tieneDiferencia = producto.stock <= producto.stockMinimo
 
-            Spacer(modifier = Modifier.height(16.dp))
-
-            if (productos.isEmpty()) {
-                Column(
-                    modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.Center,
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text("No hay productos registrados para comparar.")
-                }
-            } else {
-                LazyColumn(
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    items(productos) { producto ->
-                        // Calculamos si hay descalce con el stock mínimo o si está en alerta
-                        val tieneDiferencia = producto.stock <= producto.stockMinimo
-                        val diferenciaEstimada = if (tieneDiferencia) producto.stock - producto.stockMinimo else 0
-
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = CardDefaults.cardColors(
-                                containerColor = if (tieneDiferencia)
-                                    MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.35f)
-                                else
-                                    MaterialTheme.colorScheme.surfaceVariant
-                            )
+                    BexCard(
+                        borderColor = if (tieneDiferencia) {
+                            MaterialTheme.colorScheme.error.copy(alpha = 0.4f)
+                        } else {
+                            MaterialTheme.colorScheme.outlineVariant
+                        }
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(BexSpacing.lg),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Column(modifier = Modifier.padding(14.dp)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = producto.nombre,
-                                            style = MaterialTheme.typography.titleSmall,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                        Text(
-                                            text = "Código: ${producto.codigoBarras} • Cat: ${producto.categoria}",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-
-                                    if (tieneDiferencia) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Icon(
-                                                imageVector = Icons.Default.Warning,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.error,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(4.dp))
-                                            Text(
-                                                text = "Descalce",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.error
-                                            )
-                                        }
-                                    } else {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Icon(
-                                                imageVector = Icons.Default.CheckCircle,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                            Spacer(modifier = Modifier.width(4.dp))
-                                            Text(
-                                                text = "Cuadrado",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.primary
-                                            )
-                                        }
-                                    }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.Top
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = producto.nombre,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Text(
+                                        text = "SKU: ${producto.codigoBarras} · ${producto.categoria}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                 }
+                                Spacer(modifier = Modifier.width(8.dp))
+                                BexStatusBadge(
+                                    texto = if (tieneDiferencia) "Bajo mínimo" else "Cuadrado",
+                                    tipo = if (tieneDiferencia) BexBadgeType.ERROR else BexBadgeType.SUCCESS
+                                )
+                            }
 
-                                HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp))
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Column {
-                                        Text("Stock en Sistema", style = MaterialTheme.typography.labelSmall)
-                                        Text("${producto.stock} unidades", fontWeight = FontWeight.Bold)
-                                    }
-                                    Column {
-                                        Text("Stock de Seguridad", style = MaterialTheme.typography.labelSmall)
-                                        Text("${producto.stockMinimo} unidades", fontWeight = FontWeight.SemiBold)
-                                    }
-                                    Column {
-                                        Text("Estado Existencia", style = MaterialTheme.typography.labelSmall)
-                                        Text(
-                                            if (tieneDiferencia) "Bajo Mínimo" else "Normal",
-                                            fontWeight = FontWeight.Bold,
-                                            color = if (tieneDiferencia) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
-                                        )
-                                    }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column {
+                                    Text(
+                                        text = "Stock actual",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        text = "${producto.stock} uds",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (tieneDiferencia) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+                                    )
                                 }
-
-                                Spacer(modifier = Modifier.height(10.dp))
-
-                                OutlinedButton(
-                                    onClick = { onRectificar(producto.id) },
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Icon(Icons.AutoMirrored.Filled.Rule, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text("Rectificar con Conteo Físico")
+                                Column(horizontalAlignment = Alignment.End) {
+                                    Text(
+                                        text = "Stock mínimo",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        text = "${producto.stockMinimo} uds",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
                                 }
+                            }
+
+                            OutlinedButton(
+                                onClick = { onRectificar(producto.id) },
+                                shape = BexShapes.medium,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(44.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.Rule,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Rectificar Stock")
                             }
                         }
                     }
@@ -201,4 +168,3 @@ fun DiferenciasStockScreen(
         }
     }
 }
-

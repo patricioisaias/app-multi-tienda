@@ -17,22 +17,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -46,7 +40,12 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.multitienda.data.local.AppDatabase
+import com.example.multitienda.ui.components.BexCard
+import com.example.multitienda.ui.components.BexSectionHeader
+import com.example.multitienda.ui.components.BexTopBar
 import com.example.multitienda.ui.components.BotonAccion
+import com.example.multitienda.ui.theme.BexShapes
+import com.example.multitienda.ui.theme.BexSpacing
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -63,7 +62,6 @@ private data class ResultadoExportacionCsv(
     val contenidoCsv: String
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ExportarReportesScreen(onVolver: () -> Unit) {
     val context = LocalContext.current
@@ -83,14 +81,12 @@ fun ExportarReportesScreen(onVolver: () -> Unit) {
     val formatos = listOf("CSV para Excel (;)", "CSV Estándar (,)")
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                title = { Text("Exportar Reportes") },
-                navigationIcon = {
-                    IconButton(onClick = onVolver) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver")
-                    }
-                }
+            BexTopBar(
+                titulo = "Exportar Reportes",
+                subtitulo = "Informes consolidados en CSV",
+                onVolver = onVolver
             )
         }
     ) { paddingValues ->
@@ -98,72 +94,65 @@ fun ExportarReportesScreen(onVolver: () -> Unit) {
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
-                .padding(16.dp)
-                .verticalScroll(rememberScrollState())
+                .padding(horizontal = BexSpacing.lg, vertical = BexSpacing.sm)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(BexSpacing.md)
         ) {
-            Text(
-                text = "Generación de Informes Gerenciales",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary
-            )
-            Text(
-                text = "Exporta datos reales desde el inventario local en formato CSV compatible con Excel y Google Sheets",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            Spacer(modifier = Modifier.height(20.dp))
-
-            Text(
-                text = "Tipo de informe:",
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                tiposReporte.forEach { tipo ->
-                    FilterChip(
-                        selected = reporteSeleccionado == tipo,
-                        onClick = {
-                            reporteSeleccionado = tipo
-                            resultado = null
-                        },
-                        label = { Text(tipo) },
-                        modifier = Modifier.fillMaxWidth()
+            BexCard {
+                Column(
+                    modifier = Modifier.padding(BexSpacing.lg),
+                    verticalArrangement = Arrangement.spacedBy(BexSpacing.sm)
+                ) {
+                    BexSectionHeader(
+                        titulo = "Tipo de informe",
+                        subtitulo = "Selecciona el conjunto de datos a exportar"
                     )
+                    tiposReporte.forEach { tipo ->
+                        FilterChip(
+                            selected = reporteSeleccionado == tipo,
+                            onClick = {
+                                reporteSeleccionado = tipo
+                                resultado = null
+                            },
+                            label = { Text(tipo) },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
                 }
             }
 
-            Spacer(modifier = Modifier.height(20.dp))
-
-            Text(
-                text = "Delimitador CSV:",
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                formatos.forEach { formato ->
-                    FilterChip(
-                        selected = formatoSeleccionado == formato,
-                        onClick = {
-                            formatoSeleccionado = formato
-                            resultado = null
-                        },
-                        label = { Text(formato) }
+            BexCard {
+                Column(
+                    modifier = Modifier.padding(BexSpacing.lg),
+                    verticalArrangement = Arrangement.spacedBy(BexSpacing.sm)
+                ) {
+                    BexSectionHeader(
+                        titulo = "Delimitador CSV",
+                        subtitulo = "Compatible con Excel y Google Sheets"
                     )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(BexSpacing.sm)
+                    ) {
+                        formatos.forEach { formato ->
+                            FilterChip(
+                                selected = formatoSeleccionado == formato,
+                                onClick = {
+                                    formatoSeleccionado = formato
+                                    resultado = null
+                                },
+                                label = { Text(formato, style = MaterialTheme.typography.labelMedium) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
                 }
             }
-
-            Spacer(modifier = Modifier.height(24.dp))
 
             BotonAccion(
                 texto = "Generar Archivo CSV",
                 isLoading = exportando,
-                leadingIcon = {
-                    Icon(Icons.Default.FileDownload, contentDescription = null)
-                },
+                leadingIcon = { Icon(Icons.Default.FileDownload, contentDescription = null) },
                 onClick = {
                     exportando = true
                     resultado = null
@@ -197,43 +186,37 @@ fun ExportarReportesScreen(onVolver: () -> Unit) {
             )
 
             resultado?.let { csv ->
-                Spacer(modifier = Modifier.height(20.dp))
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+                BexCard(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                    borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)
                 ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
+                    Column(
+                        modifier = Modifier.padding(BexSpacing.lg),
+                        verticalArrangement = Arrangement.spacedBy(BexSpacing.sm)
+                    ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
                                 imageVector = Icons.Default.CheckCircle,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(30.dp)
+                                modifier = Modifier.size(28.dp)
                             )
                             Spacer(modifier = Modifier.width(12.dp))
                             Column {
                                 Text(
-                                    text = "Archivo CSV Generado",
+                                    text = "Archivo CSV generado",
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.onPrimaryContainer
                                 )
                                 Text(
-                                    text = "${csv.nombreArchivo} • ${csv.totalFilas} fila(s)",
+                                    text = "${csv.nombreArchivo} · ${csv.totalFilas} fila(s)",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onPrimaryContainer
                                 )
                             }
                         }
 
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = "Guardado en: ${csv.rutaGuardado}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
-                        )
-
-                        Spacer(modifier = Modifier.height(12.dp))
                         OutlinedButton(
                             onClick = {
                                 val sendIntent = Intent(Intent.ACTION_SEND).apply {
@@ -245,6 +228,7 @@ fun ExportarReportesScreen(onVolver: () -> Unit) {
                                     Intent.createChooser(sendIntent, "Compartir reporte CSV")
                                 )
                             },
+                            shape = BexShapes.medium,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Icon(Icons.Default.Share, contentDescription = null)
@@ -254,33 +238,39 @@ fun ExportarReportesScreen(onVolver: () -> Unit) {
                     }
                 }
 
-                Spacer(modifier = Modifier.height(14.dp))
-                Text(
-                    text = "Vista previa (primeras líneas):",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                Surface(
-                    shape = MaterialTheme.shapes.small,
-                    tonalElevation = 2.dp,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    val lineasPreview = csv.contenidoCsv
-                        .removePrefix("\uFEFF")
-                        .lines()
-                        .take(8)
-                        .joinToString("\n")
-                    Text(
-                        text = lineasPreview,
-                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                        modifier = Modifier
-                            .horizontalScroll(rememberScrollState())
-                            .padding(12.dp)
-                    )
+                BexCard {
+                    Column(
+                        modifier = Modifier.padding(BexSpacing.lg),
+                        verticalArrangement = Arrangement.spacedBy(BexSpacing.sm)
+                    ) {
+                        Text(
+                            text = "Vista previa",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Surface(
+                            shape = BexShapes.small,
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            val lineasPreview = csv.contenidoCsv
+                                .removePrefix("\uFEFF")
+                                .lines()
+                                .take(8)
+                                .joinToString("\n")
+                            Text(
+                                text = lineasPreview,
+                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                                modifier = Modifier
+                                    .horizontalScroll(rememberScrollState())
+                                    .padding(12.dp)
+                            )
+                        }
+                    }
                 }
             }
+
+            Spacer(modifier = Modifier.height(BexSpacing.sm))
         }
     }
 }

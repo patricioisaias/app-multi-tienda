@@ -1,5 +1,8 @@
 package com.example.multitienda.ui.screens.inventario
 
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -7,7 +10,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.multitienda.ui.components.BexTopBar
 import com.example.multitienda.ui.components.ProductoFormulario
 import com.example.multitienda.ui.screens.scanner.ScannerScreen
 import com.example.multitienda.viewmodel.ProductoViewModel
@@ -46,16 +51,28 @@ fun EditarProductoScreen(
         return
     }
 
-    ProductoFormulario(
-        form = form,
-        onCodigoBarrasChange = viewModel::onCodigoBarrasChange,
-        onNombreChange = viewModel::onNombreChange,
-        onCategoriaChange = viewModel::onCategoriaChange,
-        onPrecioChange = viewModel::onPrecioChange,
-        onStockChange = viewModel::onStockChange,
-        onStockMinimoChange = viewModel::onStockMinimoChange,
-        onEscanearCodigo = { mostrarEscaner = true },
-        onGuardar = { viewModel.guardar(tienda) },
-        onVolver = onVolver
-    )
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            BexTopBar(
+                titulo = "Editar Producto",
+                subtitulo = tienda.ifBlank { null },
+                onVolver = onVolver
+            )
+        }
+    ) { paddingValues ->
+        ProductoFormulario(
+            form = form,
+            onCodigoBarrasChange = viewModel::onCodigoBarrasChange,
+            onNombreChange = viewModel::onNombreChange,
+            onCategoriaChange = viewModel::onCategoriaChange,
+            onPrecioChange = viewModel::onPrecioChange,
+            onStockChange = viewModel::onStockChange,
+            onStockMinimoChange = viewModel::onStockMinimoChange,
+            onEscanearCodigo = { mostrarEscaner = true },
+            onGuardar = { viewModel.guardar(tienda) },
+            onVolver = onVolver,
+            modifier = Modifier.padding(paddingValues)
+        )
+    }
 }

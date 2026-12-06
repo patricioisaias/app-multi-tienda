@@ -2,6 +2,7 @@ package com.example.multitienda.ui.screens.gerencial
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,19 +14,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Store
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -40,10 +35,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.multitienda.data.repository.TiendaRepository
+import com.example.multitienda.ui.components.BexBadgeType
+import com.example.multitienda.ui.components.BexCard
+import com.example.multitienda.ui.components.BexStatusBadge
+import com.example.multitienda.ui.components.BexTopBar
+import com.example.multitienda.ui.theme.BexSpacing
 import com.example.multitienda.util.HapticFeedbackHelper
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AdminTiendasScreen(onVolver: () -> Unit) {
     val context = LocalContext.current
@@ -57,14 +56,12 @@ fun AdminTiendasScreen(onVolver: () -> Unit) {
     }
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                title = { Text("Administrar Tiendas") },
-                navigationIcon = {
-                    IconButton(onClick = onVolver) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver")
-                    }
-                }
+            BexTopBar(
+                titulo = "Administrar Tiendas",
+                subtitulo = "Habilita o suspende sucursales operativas",
+                onVolver = onVolver
             )
         }
     ) { paddingValues ->
@@ -72,28 +69,15 @@ fun AdminTiendasScreen(onVolver: () -> Unit) {
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
-                .padding(16.dp)
+                .padding(horizontal = BexSpacing.lg)
         ) {
-            Text(
-                text = "Tiendas y Bodegas Habilitadas",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary
-            )
-            Text(
-                text = "Habilita o suspende el acceso operativo para las sucursales del ecosistema",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
             mensajeRestriccion?.let { aviso ->
-                Spacer(modifier = Modifier.height(10.dp))
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
+                BexCard(
+                    containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.6f),
+                    borderColor = MaterialTheme.colorScheme.error.copy(alpha = 0.4f)
                 ) {
                     Row(
-                        modifier = Modifier.padding(12.dp),
+                        modifier = Modifier.padding(BexSpacing.md),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(
@@ -111,27 +95,19 @@ fun AdminTiendasScreen(onVolver: () -> Unit) {
                         )
                     }
                 }
+                Spacer(modifier = Modifier.height(BexSpacing.sm))
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
-
             LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                contentPadding = PaddingValues(vertical = BexSpacing.sm),
+                verticalArrangement = Arrangement.spacedBy(BexSpacing.sm)
             ) {
                 items(tiendas, key = { it.id }) { tienda ->
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(
-                            containerColor = if (tienda.habilitada)
-                                MaterialTheme.colorScheme.surfaceVariant
-                            else
-                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-                        )
-                    ) {
+                    BexCard {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(16.dp),
+                                .padding(BexSpacing.lg),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
@@ -143,25 +119,23 @@ fun AdminTiendasScreen(onVolver: () -> Unit) {
                                     imageVector = Icons.Default.Store,
                                     contentDescription = null,
                                     tint = if (tienda.habilitada) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-                                    modifier = Modifier.size(36.dp)
+                                    modifier = Modifier.size(28.dp)
                                 )
                                 Spacer(modifier = Modifier.width(12.dp))
-                                Column {
+                                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                     Text(
                                         text = tienda.nombre,
                                         style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold
+                                        fontWeight = FontWeight.SemiBold
                                     )
                                     Text(
-                                        text = "${tienda.tipo} • ${tienda.direccion}",
+                                        text = "${tienda.tipo} · ${tienda.direccion}",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
-                                    Text(
-                                        text = if (tienda.habilitada) "Estado: Habilitada para operar" else "Estado: Suspendida temporalmente",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = if (tienda.habilitada) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                                    BexStatusBadge(
+                                        texto = if (tienda.habilitada) "Habilitada" else "Suspendida",
+                                        tipo = if (tienda.habilitada) BexBadgeType.SUCCESS else BexBadgeType.ERROR
                                     )
                                 }
                             }

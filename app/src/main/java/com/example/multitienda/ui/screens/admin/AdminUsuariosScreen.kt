@@ -1,33 +1,27 @@
 package com.example.multitienda.ui.screens.admin
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -37,7 +31,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -52,10 +45,16 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.multitienda.modelo.PerfilAcceso
 import com.example.multitienda.modelo.Usuario
+import com.example.multitienda.ui.components.BexBadgeType
+import com.example.multitienda.ui.components.BexCard
+import com.example.multitienda.ui.components.BexEmptyState
+import com.example.multitienda.ui.components.BexStatusBadge
+import com.example.multitienda.ui.components.BexTopBar
+import com.example.multitienda.ui.components.BotonAccion
 import com.example.multitienda.ui.components.CustomTextField
+import com.example.multitienda.ui.theme.BexSpacing
 import com.example.multitienda.viewmodel.AdminUsuariosViewModel
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AdminUsuariosScreen(
     onAgregarUsuario: () -> Unit,
@@ -79,14 +78,12 @@ fun AdminUsuariosScreen(
     }
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                title = { Text("Gestión de Usuarios") },
-                navigationIcon = {
-                    IconButton(onClick = onVolver) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver")
-                    }
-                }
+            BexTopBar(
+                titulo = "Gestión de Usuarios",
+                subtitulo = "${usuarios.size} cuenta(s) registradas",
+                onVolver = onVolver
             )
         },
         snackbarHost = { SnackbarHost(snackbarHostState) }
@@ -95,18 +92,14 @@ fun AdminUsuariosScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
-                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .padding(horizontal = BexSpacing.lg),
+            verticalArrangement = Arrangement.spacedBy(BexSpacing.sm)
         ) {
-            Button(
-                onClick = onAgregarUsuario,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Icon(Icons.Default.PersonAdd, contentDescription = null)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Agregar Nuevo Usuario")
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
+            BotonAccion(
+                texto = "Agregar Nuevo Usuario",
+                leadingIcon = { Icon(Icons.Default.PersonAdd, contentDescription = null) },
+                onClick = onAgregarUsuario
+            )
 
             CustomTextField(
                 value = busqueda,
@@ -115,30 +108,18 @@ fun AdminUsuariosScreen(
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = "Buscar") }
             )
 
-            Text(
-                text = "${usuarios.size} usuario(s) registrado(s)",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(vertical = 6.dp)
-            )
-
             if (usuarios.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "No se encontraron usuarios.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                BexEmptyState(
+                    icono = Icons.Default.Person,
+                    titulo = "Sin usuarios",
+                    descripcion = "No se encontraron usuarios con esa búsqueda.",
+                    modifier = Modifier.weight(1f)
+                )
             } else {
                 LazyColumn(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    contentPadding = PaddingValues(bottom = BexSpacing.lg),
+                    verticalArrangement = Arrangement.spacedBy(BexSpacing.sm)
                 ) {
                     items(usuarios, key = { it.email }) { usuario ->
                         UsuarioAdminCard(
@@ -180,7 +161,7 @@ fun AdminUsuariosScreen(
                     )
 
                     Text(
-                        text = "Rol asignado:",
+                        text = "Rol asignado",
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -221,7 +202,7 @@ fun AdminUsuariosScreen(
                     }
 
                     Text(
-                        text = "${perfil.tituloPuesto} (Nivel ${perfil.nivelAcceso})",
+                        text = perfil.tituloPuesto,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -261,16 +242,11 @@ private fun UsuarioAdminCard(
     onEditar: () -> Unit
 ) {
     val perfil = PerfilAcceso.desdeRol(usuario.rol)
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainer
-        )
-    ) {
+    BexCard {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
+                .padding(BexSpacing.lg),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -285,15 +261,10 @@ private fun UsuarioAdminCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Spacer(modifier = Modifier.height(4.dp))
-                AssistChip(
-                    onClick = onEditar,
-                    label = {
-                        Text(
-                            text = "${perfil.tituloPuesto} (Nivel ${perfil.nivelAcceso})",
-                            style = MaterialTheme.typography.labelSmall
-                        )
-                    }
+                Spacer(modifier = Modifier.height(6.dp))
+                BexStatusBadge(
+                    texto = perfil.tituloPuesto,
+                    tipo = BexBadgeType.INFO
                 )
             }
             IconButton(onClick = onEditar) {

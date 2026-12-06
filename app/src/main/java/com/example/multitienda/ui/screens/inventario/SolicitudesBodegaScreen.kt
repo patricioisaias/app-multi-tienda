@@ -1,8 +1,8 @@
 package com.example.multitienda.ui.screens.inventario
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,26 +14,22 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.FactCheck
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -49,14 +45,20 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.multitienda.modelo.Movimiento
+import com.example.multitienda.ui.components.BexBadgeType
+import com.example.multitienda.ui.components.BexCard
+import com.example.multitienda.ui.components.BexEmptyState
+import com.example.multitienda.ui.components.BexStatusBadge
+import com.example.multitienda.ui.components.BexTopBar
 import com.example.multitienda.ui.components.CustomTextField
+import com.example.multitienda.ui.theme.BexShapes
+import com.example.multitienda.ui.theme.BexSpacing
 import com.example.multitienda.util.HapticFeedbackHelper
 import com.example.multitienda.viewmodel.SolicitudesBodegaViewModel
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SolicitudesBodegaScreen(
     usuarioActual: String = "Encargado de Bodega",
@@ -87,14 +89,12 @@ fun SolicitudesBodegaScreen(
     val listaVisible = if (soloPendientes) pendientes else historial
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                title = { Text("Solicitudes y Reposiciones") },
-                navigationIcon = {
-                    IconButton(onClick = onVolver) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver")
-                    }
-                }
+            BexTopBar(
+                titulo = "Solicitudes y Reposiciones",
+                subtitulo = "${pendientes.size} pendiente(s) de revisión",
+                onVolver = onVolver
             )
         },
         snackbarHost = { SnackbarHost(snackbarHostState) }
@@ -103,11 +103,11 @@ fun SolicitudesBodegaScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
-                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .padding(horizontal = BexSpacing.lg)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(BexSpacing.sm)
             ) {
                 FilterChip(
                     selected = soloPendientes,
@@ -123,29 +123,24 @@ fun SolicitudesBodegaScreen(
                 )
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(BexSpacing.sm))
 
             if (listaVisible.isEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = if (soloPendientes) {
-                            "No hay solicitudes pendientes de confirmación."
-                        } else {
-                            "Aún no hay movimientos registrados en el historial."
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                BexEmptyState(
+                    icono = Icons.AutoMirrored.Filled.FactCheck,
+                    titulo = if (soloPendientes) "Sin solicitudes pendientes" else "Historial vacío",
+                    descripcion = if (soloPendientes) {
+                        "Todas las solicitudes enviadas por terreno ya fueron resueltas."
+                    } else {
+                        "Aún no se han registrado movimientos en el historial."
+                    },
+                    modifier = Modifier.weight(1f)
+                )
             } else {
                 LazyColumn(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    contentPadding = PaddingValues(bottom = BexSpacing.lg),
+                    verticalArrangement = Arrangement.spacedBy(BexSpacing.sm)
                 ) {
                     items(listaVisible, key = { it.id }) { movimiento ->
                         SolicitudBodegaCard(
@@ -169,7 +164,7 @@ fun SolicitudesBodegaScreen(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "${solicitud.tipo} · Código ${solicitud.codigoBarras}",
+                        text = "${solicitud.tipo} · SKU ${solicitud.codigoBarras}",
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.primary
@@ -215,31 +210,28 @@ private fun SolicitudBodegaCard(
     onRechazar: () -> Unit
 ) {
     val esPendiente = movimiento.estado == Movimiento.ESTADO_PENDIENTE
-    val colorEstado = when (movimiento.estado) {
-        Movimiento.ESTADO_PENDIENTE -> MaterialTheme.colorScheme.tertiary
-        Movimiento.ESTADO_RECHAZADO -> MaterialTheme.colorScheme.error
-        else -> MaterialTheme.colorScheme.primary
+    val badgeTipo = when (movimiento.estado) {
+        Movimiento.ESTADO_PENDIENTE -> BexBadgeType.WARNING
+        Movimiento.ESTADO_RECHAZADO -> BexBadgeType.ERROR
+        else -> BexBadgeType.SUCCESS
     }
     val cantidadMostrar = SolicitudesBodegaViewModel.obtenerCantidadBase(movimiento)
     val etiquetaCantidad = if (SolicitudesBodegaViewModel.esTipoConteo(movimiento.tipo)) {
-        "Stock solicitado: $cantidadMostrar (dif: ${movimiento.cantidad})"
+        "Stock solicitado: $cantidadMostrar uds (dif: ${movimiento.cantidad})"
     } else {
-        "Cantidad solicitada: $cantidadMostrar"
+        "Cantidad solicitada: $cantidadMostrar uds"
     }
 
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = if (esPendiente) {
-                MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)
-            } else {
-                MaterialTheme.colorScheme.surfaceContainer
-            }
-        )
+    BexCard(
+        borderColor = if (esPendiente) {
+            MaterialTheme.colorScheme.tertiary.copy(alpha = 0.45f)
+        } else {
+            MaterialTheme.colorScheme.outlineVariant
+        }
     ) {
         Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            modifier = Modifier.padding(BexSpacing.lg),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -249,18 +241,16 @@ private fun SolicitudBodegaCard(
                 Text(
                     text = movimiento.tipo,
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.SemiBold
                 )
-                Text(
-                    text = movimiento.estado,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = colorEstado
+                BexStatusBadge(
+                    texto = movimiento.estado,
+                    tipo = badgeTipo
                 )
             }
 
             Text(
-                text = "Código: ${movimiento.codigoBarras} · ${formatearFechaSolicitud(movimiento.fechaMillis)}",
+                text = "SKU: ${movimiento.codigoBarras} · ${formatearFechaSolicitud(movimiento.fechaMillis)}",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -293,21 +283,25 @@ private fun SolicitudBodegaCard(
             if (movimiento.aprobadoPor.isNotBlank()) {
                 Text(
                     text = "Resuelto por: ${movimiento.aprobadoPor}",
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.Medium,
-                    color = colorEstado
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary
                 )
             }
 
             if (esPendiente) {
-                Spacer(modifier = Modifier.height(8.dp))
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme.outlineVariant,
+                    modifier = Modifier.padding(vertical = 4.dp)
+                )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(BexSpacing.sm)
                 ) {
                     Button(
                         onClick = onConfirmar,
                         enabled = habilitado,
+                        shape = BexShapes.small,
                         modifier = Modifier.weight(1f)
                     ) {
                         Icon(Icons.Default.Check, contentDescription = null)
@@ -317,6 +311,7 @@ private fun SolicitudBodegaCard(
                     OutlinedButton(
                         onClick = onModificar,
                         enabled = habilitado,
+                        shape = BexShapes.small,
                         modifier = Modifier.weight(1f)
                     ) {
                         Icon(Icons.Default.Edit, contentDescription = null)
@@ -327,6 +322,7 @@ private fun SolicitudBodegaCard(
                 OutlinedButton(
                     onClick = onRechazar,
                     enabled = habilitado,
+                    shape = BexShapes.small,
                     modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.outlinedButtonColors(
                         contentColor = MaterialTheme.colorScheme.error

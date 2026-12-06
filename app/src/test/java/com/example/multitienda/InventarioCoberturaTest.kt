@@ -13,14 +13,19 @@ import com.example.multitienda.data.remote.MindicadorDolarResponse
 import com.example.multitienda.data.remote.MindicadorSerieDto
 import com.example.multitienda.data.remote.MovimientoApiService
 import com.example.multitienda.data.remote.MovimientoRequestDto
+import com.example.multitienda.data.remote.OpenFoodFactsApiService
+import com.example.multitienda.data.remote.OpenFoodFactsProductDto
+import com.example.multitienda.data.remote.OpenFoodFactsResponseDto
 import com.example.multitienda.data.remote.ProductoApiService
 import com.example.multitienda.data.remote.ProductoRemotoDto
 import com.example.multitienda.data.remote.TiendaRemotaDto
 import com.example.multitienda.data.remote.UsuarioApiService
 import com.example.multitienda.data.remote.UsuarioRemotoDto
 import com.example.multitienda.data.repository.MovimientoRepository
+import com.example.multitienda.data.repository.ProductoExternoRepository
 import com.example.multitienda.data.repository.ProductoRepository
 import com.example.multitienda.data.repository.ResultadoAutenticacion
+import com.example.multitienda.data.repository.ResultadoProductoExterno
 import com.example.multitienda.data.repository.TiendaRepository
 import com.example.multitienda.data.repository.UsuarioRepository
 import com.example.multitienda.modelo.Movimiento
@@ -101,6 +106,7 @@ class InventarioCoberturaTest {
         escenario34_productoRepository_operacionesCrudYBusqueda()
         escenario35_productoRepository_insertaYResuelveConflicto409()
         escenario36_productoRepository_sembrarYErroresDeSincronizacion()
+        escenario44_ajusteYProducto_consultaFichaYModificaStockDirecto()
     }
 
     @Test
@@ -135,6 +141,7 @@ class InventarioCoberturaTest {
         escenario26_apiExterna_manejaRespuestaVaciaYErrorDeRed()
         escenario41_solicitudesBodega_acreditaModificaYRechazaSolicitudes()
         escenario43_movimientoRepository_resolverSolicitudAcreditadoYRechazado()
+        escenario45_openFoodFacts_consultaExitosaNoEncontradoYError()
     }
 
 
@@ -1466,6 +1473,90 @@ class InventarioCoberturaTest {
 
         assertTrue(repo.resolverSolicitud(mov, Movimiento.ESTADO_RECHAZADO, 5, 5, "Rechazado", "Bodega"))
         coVerify(exactly = 1) { api.registrarMovimiento(any()) }
+    }
+
+    private suspend fun TestScope.escenario44_ajusteYProducto_consultaFichaYModificaStockDirecto() {
+        val app = mockk<Application>(relaxed = true)
+        val prodRepo = mockk<ProductoRepository>(relaxed = true)
+        val movRepo = mockk<MovimientoRepository>(relaxed = true)
+        val producto = Producto(
+            id = 15,
+            codigoBarras = "780555",
+            nombre = "Jugo Naranja 1L",
+            categoria = "Bebidas",
+            precio = 1490.0,
+            stock = 12,
+            stockMinimo = 5
+        )
+        every { prodRepo.productos } returns flowOf(listOf(producto))
+        every { prodRepo.productosBajoStock() } returns flowOf(emptyList())
+        coEvery { prodRepo.obtenerPorCodigo("780555") } returns producto
+        coEvery { prodRepo.obtenerPorId(15) } returns producto
+        coEvery { movRepo.registrar(any()) } returns 1L
+
+        val ajusteVm = AjusteViewModel(app, prodRepo, movRepo)
+        ajusteVm.buscarProductoPorCodigo("780555")
+        advanceUntilIdle()
+        assertEquals("Jugo Naranja 1L", ajusteVm.estado.value.productoSeleccionado?.nombre)
+
+        ajusteVm.buscarProductoPorCodigo("")
+        assertNull(ajusteVm.estado.value.productoSeleccionado)
+
+        val prodVm = ProductoViewModel(app, prodRepo, movRepo)
+        prodVm.modificarStockDirecto(15, -1, "Salida", "Inválido", "Bodega", "Daniel")
+        assertEquals("El stock resultante no puede ser negativo", prodVm.conteoError.value)
+
+        prodVm.modificarStockDirecto(15, 20, "Entrada", "Reposición directa", "Bodega", "Daniel")
+        advanceUntilIdle()
+        assertTrue(prodVm.conteoGuardado.value)
+        coVerify(exactly = 1) { prodRepo.actualizarStock(15, 20) }
+        coVerify(exactly = 1) {
+            movRepo.registrar(
+                match {
+                    it.estado == Movimiento.ESTADO_ACREDITADO &&
+                        it.cantidad == 8 &&
+                        it.aprobadoPor == "Daniel"
+                }
+            )
+        }
+    }
+
+    private suspend fun TestScope.escenario45_openFoodFacts_consultaExitosaNoEncontradoYError() {
+        val apiOk = mockk<OpenFoodFactsApiService>()
+        coEvery { apiOk.consultarProductoPorCodigo("7801610001622", any()) } returns Response.success(
+            OpenFoodFactsResponseDto(
+                code = "7801610001622",
+                status = 1,
+                product = OpenFoodFactsProductDto(
+                    code = "7801610001622",
+                    productNameEs = "Leche Entera",
+                    brands = "Soprole",
+                    categories = "es:Lácteos, Leches",
+                    quantity = "1 L"
+                )
+            )
+        )
+        val repoOk = ProductoExternoRepository { apiOk }
+        val encontrado = repoOk.consultarPorCodigo("7801610001622")
+        assertTrue(encontrado is ResultadoProductoExterno.Encontrado)
+        val info = (encontrado as ResultadoProductoExterno.Encontrado).info
+        assertEquals("Leche Entera 1 L", info.nombre)
+        assertEquals("Soprole", info.marca)
+        assertEquals("Lácteos", info.categoria)
+        assertEquals("1 L", info.unidadMedida)
+
+        val api404 = mockk<OpenFoodFactsApiService>()
+        coEvery { api404.consultarProductoPorCodigo("000000", any()) } returns Response.error(
+            404,
+            "{}".toResponseBody("application/json".toMediaType())
+        )
+        val repo404 = ProductoExternoRepository { api404 }
+        assertTrue(repo404.consultarPorCodigo("000000") is ResultadoProductoExterno.NoEncontrado)
+
+        val apiErr = mockk<OpenFoodFactsApiService>()
+        coEvery { apiErr.consultarProductoPorCodigo("780999", any()) } throws IOException("sin red")
+        val repoErr = ProductoExternoRepository { apiErr }
+        assertTrue(repoErr.consultarPorCodigo("780999") is ResultadoProductoExterno.Error)
     }
 
     // =========================================================================

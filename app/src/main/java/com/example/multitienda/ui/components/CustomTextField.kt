@@ -9,12 +9,14 @@ import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import com.example.multitienda.ui.theme.BexShapes
 
 @Composable
 fun CustomTextField(
@@ -37,6 +39,7 @@ fun CustomTextField(
             label = { Text(label) },
             isError = isError,
             singleLine = true,
+            shape = BexShapes.small,
             keyboardOptions = keyboardOptions,
             visualTransformation = visualTransformation,
             leadingIcon = leadingIcon,
@@ -49,6 +52,12 @@ fun CustomTextField(
                     )
                 }
             } else null,
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedContainerColor = MaterialTheme.colorScheme.surface,
+                unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                focusedBorderColor = MaterialTheme.colorScheme.primary,
+                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
+            ),
             modifier = Modifier
                 .fillMaxWidth()
                 .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
@@ -58,9 +67,8 @@ fun CustomTextField(
                 text = errorMessage,
                 color = MaterialTheme.colorScheme.error,
                 style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.padding(start = 8.dp, top = 2.dp)
+                modifier = Modifier.padding(start = 8.dp, top = 3.dp)
             )
         }
     }
 }
-

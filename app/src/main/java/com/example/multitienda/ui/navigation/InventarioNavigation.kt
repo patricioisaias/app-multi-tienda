@@ -14,6 +14,7 @@ import com.example.multitienda.ui.screens.inventario.CrearProductoScreen
 import com.example.multitienda.ui.screens.inventario.DetalleProductoScreen
 import com.example.multitienda.ui.screens.inventario.EditarProductoScreen
 import com.example.multitienda.ui.screens.inventario.HistorialMovimientosScreen
+import com.example.multitienda.ui.screens.inventario.ModificarStockScreen
 
 object InventarioRoutes {
     const val CATALOGO = "inventario/catalogo"
@@ -23,11 +24,13 @@ object InventarioRoutes {
     const val EDITAR = "inventario/editar/{id}"
     const val ELIMINAR = "inventario/eliminar/{id}"
     const val CONTEO = "inventario/conteo/{id}"
+    const val MODIFICAR_STOCK = "inventario/modificar_stock/{id}"
 
     fun detalle(id: Int) = "inventario/detalle/$id"
     fun editar(id: Int) = "inventario/editar/$id"
     fun eliminar(id: Int) = "inventario/eliminar/$id"
     fun conteo(id: Int) = "inventario/conteo/$id"
+    fun modificarStock(id: Int) = "inventario/modificar_stock/$id"
 }
 
 fun NavGraphBuilder.inventarioNavGraph(
@@ -37,10 +40,15 @@ fun NavGraphBuilder.inventarioNavGraph(
     usuario: String = ""
 ) {
     composable(InventarioRoutes.CATALOGO) {
+        val perfil = PerfilAcceso.desdeRol(rol)
         CatalogoProductosScreen(
             rol = rol,
             onProductoClick = { id ->
-                navController.navigate(InventarioRoutes.detalle(id))
+                if (perfil.puedeModificarStockDirecto()) {
+                    navController.navigate(InventarioRoutes.modificarStock(id))
+                } else {
+                    navController.navigate(InventarioRoutes.detalle(id))
+                }
             },
             onCrearProducto = {
                 navController.navigate(InventarioRoutes.CREAR)
@@ -48,6 +56,20 @@ fun NavGraphBuilder.inventarioNavGraph(
             onVerHistorial = {
                 navController.navigate(InventarioRoutes.HISTORIAL)
             },
+            onVolver = { navController.popBackStack() }
+        )
+    }
+
+    composable(
+        route = InventarioRoutes.MODIFICAR_STOCK,
+        arguments = listOf(navArgument("id") { type = NavType.IntType })
+    ) { backStackEntry ->
+        val id = backStackEntry.arguments?.getInt("id") ?: 0
+        ModificarStockScreen(
+            productoId = id,
+            tienda = tienda,
+            usuarioActual = usuario,
+            onGuardado = { navController.popBackStack() },
             onVolver = { navController.popBackStack() }
         )
     }
@@ -63,6 +85,7 @@ fun NavGraphBuilder.inventarioNavGraph(
             onEditar = { navController.navigate(InventarioRoutes.editar(it)) },
             onEliminar = { navController.navigate(InventarioRoutes.eliminar(it)) },
             onConteo = { navController.navigate(InventarioRoutes.conteo(it)) },
+            onModificarStock = { navController.navigate(InventarioRoutes.modificarStock(it)) },
             onVolver = { navController.popBackStack() }
         )
     }
