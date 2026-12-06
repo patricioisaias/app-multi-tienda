@@ -15,10 +15,11 @@
 local.properties
 .vscode/
 
-# Backend microservicios (artefactos compilados y bases H2 locales)
+# Backend microservicios (artefactos compilados, bases H2 y archivos subidos locales)
 backend-microservicios/**/build/
 backend-microservicios/**/target/
 backend-microservicios/**/.gradle/
 backend-microservicios/**/data/
+backend-microservicios/**/uploads/
 *.mv.db
 *.trace.db

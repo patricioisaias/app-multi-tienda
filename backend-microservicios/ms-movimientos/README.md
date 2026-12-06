@@ -1,53 +1,27 @@
-# Microservicio 3: Movimientos, Auditoría y Alertas (`ms-movimientos`)
+# ms-movimientos — Movimientos, Auditoría y Alertas
 
-> **Proyecto:** MultiTienda BexAI (`DSY1105`)  
-> **Integrante responsable:** Angelo Ponce (Fase 3)  
-> **Stack:** Spring Boot 3.5, Java 17, Spring Data JPA, H2 Database (persistente en disco)  
-> **Puerto:** `8083`
+Microservicio Spring Boot (Java 17 + JPA + H2) en el puerto **`8083`**.
 
-## Cómo ejecutar el microservicio
+- **BD local:** `jdbc:h2:file:./data/movimientosdb` (`sa` / sin clave) · Consola: `http://localhost:8083/h2-console`
 
-Desde esta carpeta (`backend-microservicios/ms-movimientos`):
+## Cómo ejecutar y probar
 
 ```powershell
-# Windows (usando el JDK integrado de Android Studio si JAVA_HOME no está en PATH)
-$env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"
+# Ejecutar servicio
 .\gradlew.bat bootRun
-```
 
-Para ejecutar las pruebas de integración del microservicio:
-
-```powershell
+# Ejecutar pruebas
 .\gradlew.bat test
 ```
 
-## Base de Datos Activa
-
-- **Motor:** H2 SQL persistente en `./data/movimientosdb.mv.db`
-- **Consola Web H2:** `http://localhost:8083/h2-console`
-  - **JDBC URL:** `jdbc:h2:file:./data/movimientosdb`
-  - **User:** `sa` | **Password:** *(vacío)*
-
 ## Endpoints REST
 
-| Método | Endpoint | Descripción |
-| :--- | :--- | :--- |
+| Método | Ruta | Descripción |
+| :---: | :--- | :--- |
 | `GET` | `/api/movimientos` | Lista el historial completo de auditoría ordenado por fecha descendente |
-| `GET` | `/api/movimientos/codigo/{ean}` | Lista los movimientos filtrados por código de barras EAN |
-| `POST` | `/api/movimientos` | Registra una entrada, salida, conteo o reposición y actualiza stock |
+| `GET` | `/api/movimientos/codigo/{ean}` | Lista movimientos filtrados por código de barras |
+| `POST` | `/api/movimientos` | Registra un movimiento con auditoría (`productoNombre`, `stockAnterior`, `stockNuevo`, `diferencia`, `solicitante`, `aprobadoPor`, `tienda`, `motivo`, `estado`) |
+| `PATCH` | `/api/movimientos/{id}/estado` | Resuelve una solicitud pendiente (`ACREDITADO` o `RECHAZADO`) |
 | `DELETE` | `/api/movimientos/{id}` | Elimina un movimiento por ID |
-| `GET` | `/api/alertas/quiebres` | Lista productos con `stock <= stockMinimo` (incluye `faltantes` y `nivelCriticidad`) |
-| `GET` | `/api/alertas/resumen` | Devuelve KPIs consolidados para el Dashboard Gerencial |
-
-### Ejemplo de prueba `POST /api/movimientos`
-
-```json
-{
-  "codigoBarras": "7804443332221",
-  "tipo": "Entrada / Reposición",
-  "cantidad": 25,
-  "motivo": "Reposición urgente por quiebre de stock",
-  "tienda": "Bodega Pudahuel (Central)"
-}
-```
-
+| `GET` | `/api/alertas/quiebres` | Lista productos con stock bajo el mínimo |
+| `GET` | `/api/alertas/resumen` | Resumen de alertas para consumo externo |
