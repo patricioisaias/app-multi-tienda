@@ -22,5 +22,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "MultiTienda"
+rootProject.name = "BexAi"
 include(":app")

@@ -38,13 +38,13 @@ plugins {
 }
 
 android {
-    namespace = "com.example.multitienda"
+    namespace = "cl.duoc.bexai"
     compileSdk {
         version = release(37)
     }
 
     defaultConfig {
-        applicationId = "com.example.multitienda"
+        applicationId = "cl.duoc.bexai"
         minSdk = 24
         targetSdk = 37
         versionCode = 1
@@ -122,11 +122,11 @@ tasks.register<JacocoReport>("jacocoTestReport") {
     ) {
         exclude(exclusiones)
         include(
-            "com/example/multitienda/viewmodel/**",
-            "com/example/multitienda/data/repository/**",
-            "com/example/multitienda/data/remote/CurrencyExchangeProvider.class",
-            "com/example/multitienda/modelo/Perfil*.class",
-            "com/example/multitienda/modelo/ProductoFormModel.class"
+            "cl/duoc/bexai/viewmodel/**",
+            "cl/duoc/bexai/data/repository/**",
+            "cl/duoc/bexai/data/remote/CurrencyExchangeProvider.class",
+            "cl/duoc/bexai/modelo/Perfil*.class",
+            "cl/duoc/bexai/modelo/ProductoFormModel.class"
         )
     }
 
@@ -160,11 +160,11 @@ tasks.register<JacocoCoverageVerification>("jacocoTestCoverageVerification") {
     ) {
         exclude(exclusiones)
         include(
-            "com/example/multitienda/viewmodel/**",
-            "com/example/multitienda/data/repository/**",
-            "com/example/multitienda/data/remote/CurrencyExchangeProvider.class",
-            "com/example/multitienda/modelo/Perfil*.class",
-            "com/example/multitienda/modelo/ProductoFormModel.class"
+            "cl/duoc/bexai/viewmodel/**",
+            "cl/duoc/bexai/data/repository/**",
+            "cl/duoc/bexai/data/remote/CurrencyExchangeProvider.class",
+            "cl/duoc/bexai/modelo/Perfil*.class",
+            "cl/duoc/bexai/modelo/ProductoFormModel.class"
         )
     }
 
