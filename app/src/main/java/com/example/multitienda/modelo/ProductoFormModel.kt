@@ -8,6 +8,7 @@ data class ProductoFormModel(
     val precio: String = "",
     val stock: String = "",
     val stockMinimo: String = "5",
+    val imagenUrl: String? = null,
 
     val errorCodigoBarras: String? = null,
     val errorNombre: String? = null,

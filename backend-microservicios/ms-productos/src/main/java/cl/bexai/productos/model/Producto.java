@@ -39,6 +39,9 @@ public class Producto {
     @Column(nullable = false, length = 80)
     private String sucursal = "Bodega Pudahuel (Central)";
 
+    @Column(name = "imagen_url", length = 500)
+    private String imagenUrl;
+
     public Producto() {
     }
 
@@ -120,5 +123,13 @@ public class Producto {
 
     public void setSucursal(String sucursal) {
         this.sucursal = (sucursal == null || sucursal.isBlank()) ? "Bodega Pudahuel (Central)" : sucursal;
+    }
+
+    public String getImagenUrl() {
+        return imagenUrl;
+    }
+
+    public void setImagenUrl(String imagenUrl) {
+        this.imagenUrl = (imagenUrl == null || imagenUrl.isBlank()) ? null : imagenUrl.trim();
     }
 }

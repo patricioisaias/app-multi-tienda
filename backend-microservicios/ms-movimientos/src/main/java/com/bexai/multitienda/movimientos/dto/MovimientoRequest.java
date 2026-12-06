@@ -28,6 +28,14 @@ public class MovimientoRequest {
 
     private String aprobadoPor;
 
+    private String productoNombre;
+
+    private Integer stockAnterior;
+
+    private Integer stockNuevo;
+
+    private Integer diferencia;
+
     public MovimientoRequest() {
     }
 
@@ -101,6 +109,38 @@ public class MovimientoRequest {
 
     public void setAprobadoPor(String aprobadoPor) {
         this.aprobadoPor = aprobadoPor;
+    }
+
+    public String getProductoNombre() {
+        return productoNombre;
+    }
+
+    public void setProductoNombre(String productoNombre) {
+        this.productoNombre = productoNombre;
+    }
+
+    public Integer getStockAnterior() {
+        return stockAnterior;
+    }
+
+    public void setStockAnterior(Integer stockAnterior) {
+        this.stockAnterior = stockAnterior;
+    }
+
+    public Integer getStockNuevo() {
+        return stockNuevo;
+    }
+
+    public void setStockNuevo(Integer stockNuevo) {
+        this.stockNuevo = stockNuevo;
+    }
+
+    public Integer getDiferencia() {
+        return diferencia;
+    }
+
+    public void setDiferencia(Integer diferencia) {
+        this.diferencia = diferencia;
     }
 }
 

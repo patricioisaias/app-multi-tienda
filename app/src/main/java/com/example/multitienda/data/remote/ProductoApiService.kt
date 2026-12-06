@@ -1,12 +1,15 @@
 package com.example.multitienda.data.remote
 
+import okhttp3.MultipartBody
 import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.DELETE
 import retrofit2.http.GET
+import retrofit2.http.Multipart
 import retrofit2.http.PATCH
 import retrofit2.http.POST
 import retrofit2.http.PUT
+import retrofit2.http.Part
 import retrofit2.http.Path
 
 // =========================================================================
@@ -25,11 +28,17 @@ data class ProductoRemotoDto(
     val precio: Double = 0.0,
     val stock: Int = 0,
     val stockMinimo: Int = 5,
-    val sucursal: String = "Bodega Pudahuel (Central)"
+    val sucursal: String = "Bodega Pudahuel (Central)",
+    val imagenUrl: String? = null
 )
 
 data class StockRequestDto(
     val stock: Int
+)
+
+data class ImagenUploadResponseDto(
+    val nombreArchivo: String = "",
+    val imagenUrl: String = ""
 )
 
 /**
@@ -64,4 +73,11 @@ interface ProductoApiService {
 
     @DELETE("api/productos/{id}")
     suspend fun eliminarProducto(@Path("id") id: Long): Response<Unit>
+
+    @Multipart
+    @POST("api/productos/imagenes")
+    suspend fun subirImagen(@Part archivo: MultipartBody.Part): Response<ImagenUploadResponseDto>
+
+    @DELETE("api/productos/{id}/imagen")
+    suspend fun eliminarImagenProducto(@Path("id") id: Long): Response<ProductoRemotoDto>
 }

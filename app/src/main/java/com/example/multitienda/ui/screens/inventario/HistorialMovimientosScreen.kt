@@ -155,6 +155,9 @@ private fun MovimientoCard(movimiento: Movimiento) {
         else -> BexBadgeType.NEUTRAL
     }
 
+    val responsable = movimiento.aprobadoPor.ifBlank { movimiento.solicitante }
+    val tieneDetalleStock = movimiento.stockAnterior > 0 || movimiento.stockNuevo > 0
+
     BexCard {
         Column(
             modifier = Modifier.padding(BexSpacing.lg),
@@ -166,10 +169,11 @@ private fun MovimientoCard(movimiento: Movimiento) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = movimiento.tipo,
+                    text = movimiento.productoNombre.ifBlank { movimiento.tipo },
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f)
                 )
                 BexStatusBadge(
                     texto = "$signo${movimiento.cantidad} uds",
@@ -177,24 +181,43 @@ private fun MovimientoCard(movimiento: Movimiento) {
                 )
             }
             Text(
-                text = "SKU: ${movimiento.codigoBarras} · ${formatearFecha(movimiento.fechaMillis)}",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                text = "${movimiento.tipo} · SKU: ${movimiento.codigoBarras}",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary
             )
+            if (tieneDetalleStock) {
+                Text(
+                    text = "Stock: ${movimiento.stockAnterior} → ${movimiento.stockNuevo} uds (dif: $signo${movimiento.cantidad})",
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
             if (movimiento.motivo.isNotBlank()) {
                 Text(
-                    text = movimiento.motivo,
+                    text = "Motivo: ${movimiento.motivo}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurface
                 )
             }
-            if (movimiento.tienda.isNotBlank()) {
+            if (responsable.isNotBlank()) {
                 Text(
-                    text = movimiento.tienda,
+                    text = "Responsable: $responsable",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+            Text(
+                text = buildString {
+                    append(formatearFecha(movimiento.fechaMillis))
+                    if (movimiento.tienda.isNotBlank()) {
+                        append(" · ")
+                        append(movimiento.tienda)
+                    }
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }

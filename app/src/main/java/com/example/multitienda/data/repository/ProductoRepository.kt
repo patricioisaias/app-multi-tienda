@@ -7,7 +7,11 @@ import com.example.multitienda.data.remote.ProductoRemotoDto
 import com.example.multitienda.data.remote.RetrofitClient
 import com.example.multitienda.data.remote.StockRequestDto
 import com.example.multitienda.modelo.Producto
+import java.io.File
 import kotlinx.coroutines.flow.Flow
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.MultipartBody
+import okhttp3.RequestBody.Companion.asRequestBody
 
 /**
  * Repositorio del catálogo con estrategia Offline-First (IE 3.1.2).
@@ -38,7 +42,12 @@ class ProductoRepository(
                 if (remoto.codigoBarras.isBlank()) return@forEach
 
                 val local = dao.obtenerPorCodigo(remoto.codigoBarras)
+                val imagenConservada = remoto.imagenUrl?.takeIf { it.isNotBlank() }
+                    ?: local?.imagenUrl?.takeIf { ruta ->
+                        ruta.isNotBlank() && File(ruta).isFile
+                    }
                 val producto = remoto.aProducto(idLocal = local?.id ?: 0)
+                    .copy(imagenUrl = imagenConservada)
 
                 if (local == null) {
                     dao.agregarProducto(producto)
@@ -55,15 +64,24 @@ class ProductoRepository(
         val idLocal = dao.agregarProducto(producto)
 
         try {
-            val respuesta = api.crearProducto(producto.aRemoto())
+            val imagenRemota = subirImagenSiEsLocal(producto.imagenUrl)
+            val productoSync = if (imagenRemota != null && imagenRemota != producto.imagenUrl) {
+                producto.copy(id = idLocal.toInt(), imagenUrl = imagenRemota).also {
+                    dao.actualizarProducto(it)
+                }
+            } else {
+                producto
+            }
+
+            val respuesta = api.crearProducto(productoSync.aRemoto())
             if (respuesta.code() == 409) {
-                val idRemoto = buscarIdRemoto(producto.codigoBarras)
+                val idRemoto = buscarIdRemoto(productoSync.codigoBarras)
                 if (idRemoto != null) {
-                    api.actualizarProducto(idRemoto, producto.aRemoto())
+                    api.actualizarProducto(idRemoto, productoSync.aRemoto())
                 }
             }
         } catch (_: Exception) {
-            // Queda persistido localmente en Room
+            // Queda persistido localmente en Room (incluyendo ruta local de fotografía)
         }
 
         return idLocal
@@ -74,14 +92,53 @@ class ProductoRepository(
         dao.actualizarProducto(producto)
 
         try {
-            val idRemoto = buscarIdRemoto(productoAnterior?.codigoBarras ?: producto.codigoBarras)
-            if (idRemoto == null) {
-                api.crearProducto(producto.aRemoto())
+            val imagenRemota = subirImagenSiEsLocal(producto.imagenUrl)
+            val productoSync = if (imagenRemota != null && imagenRemota != producto.imagenUrl) {
+                producto.copy(imagenUrl = imagenRemota).also {
+                    dao.actualizarProducto(it)
+                }
             } else {
-                api.actualizarProducto(idRemoto, producto.aRemoto())
+                producto
+            }
+
+            val idRemoto = buscarIdRemoto(productoAnterior?.codigoBarras ?: productoSync.codigoBarras)
+            if (idRemoto == null) {
+                api.crearProducto(productoSync.aRemoto())
+            } else {
+                api.actualizarProducto(idRemoto, productoSync.aRemoto())
             }
         } catch (_: Exception) {
             // Queda persistido localmente en Room
+        }
+    }
+
+    /**
+     * Si la fotografía apunta a un archivo local en el dispositivo, la sube al backend
+     * `ms-productos` (`POST /api/productos/imagenes`) para persistir su referencia remota.
+     */
+    private suspend fun subirImagenSiEsLocal(imagenUrl: String?): String? {
+        val ruta = imagenUrl?.trim().orEmpty()
+        if (ruta.isEmpty()) return null
+        if (ruta.startsWith("http://", true) ||
+            ruta.startsWith("https://", true) ||
+            ruta.startsWith("/api/")
+        ) {
+            return ruta
+        }
+        val archivo = File(ruta)
+        if (!archivo.isFile) return ruta
+
+        return try {
+            val requestBody = archivo.asRequestBody("image/jpeg".toMediaTypeOrNull())
+            val part = MultipartBody.Part.createFormData("archivo", archivo.name, requestBody)
+            val respuesta = api.subirImagen(part)
+            if (respuesta.isSuccessful) {
+                respuesta.body()?.imagenUrl?.takeIf { it.isNotBlank() } ?: ruta
+            } else {
+                ruta
+            }
+        } catch (_: Exception) {
+            ruta
         }
     }
 
@@ -131,7 +188,8 @@ class ProductoRepository(
         precio = precio,
         stock = stock,
         stockMinimo = stockMinimo,
-        sucursal = sucursal.ifBlank { SUCURSAL_PUDAHUEL }
+        sucursal = sucursal.ifBlank { SUCURSAL_PUDAHUEL },
+        imagenUrl = imagenUrl?.takeIf { it.isNotBlank() }
     )
 
     private fun Producto.aRemoto(): ProductoRemotoDto = ProductoRemotoDto(
@@ -142,7 +200,8 @@ class ProductoRepository(
         precio = precio,
         stock = stock,
         stockMinimo = stockMinimo,
-        sucursal = sucursal.ifBlank { SUCURSAL_PUDAHUEL }
+        sucursal = sucursal.ifBlank { SUCURSAL_PUDAHUEL },
+        imagenUrl = imagenUrl?.takeIf { it.isNotBlank() }
     )
 
     /**

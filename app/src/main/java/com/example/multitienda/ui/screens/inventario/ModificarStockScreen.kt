@@ -1,5 +1,6 @@
 package com.example.multitienda.ui.screens.inventario
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,10 +12,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material3.AlertDialog
@@ -42,6 +45,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.multitienda.modelo.PerfilAcceso
 import com.example.multitienda.ui.components.BexBadgeType
 import com.example.multitienda.ui.components.BexCard
 import com.example.multitienda.ui.components.BexInfoRow
@@ -66,16 +70,26 @@ private enum class ModoModificacionStock(
     SALIDA("Restar (-)", "Unidades a descontar", "Salida")
 }
 
+private val MOTIVOS_RAPIDOS_STOCK = listOf(
+    "Corrección de registro",
+    "Conteo físico",
+    "Reposición directa",
+    "Merma / ajuste"
+)
+
 @Composable
 fun ModificarStockScreen(
     productoId: Int,
     tienda: String = "",
+    rol: String = "Bodega",
     usuarioActual: String = "Encargado de Bodega",
     viewModel: ProductoViewModel = viewModel(),
+    onVerDetalleProducto: (() -> Unit)? = null,
     onGuardado: () -> Unit = {},
     onVolver: () -> Unit = {}
 ) {
     val context = LocalContext.current
+    val perfil = PerfilAcceso.desdeRol(rol)
     val producto by viewModel.detalle.collectAsState()
     val errorViewModel by viewModel.conteoError.collectAsState()
     val guardado by viewModel.conteoGuardado.collectAsState()
@@ -84,6 +98,7 @@ fun ModificarStockScreen(
     var valorTexto by remember { mutableStateOf("") }
     var motivo by remember { mutableStateOf("") }
     var errorLocal by remember { mutableStateOf<String?>(null) }
+    var errorMotivo by remember { mutableStateOf<String?>(null) }
     var mostrarConfirmacion by remember { mutableStateOf(false) }
 
     LaunchedEffect(productoId) {
@@ -104,7 +119,7 @@ fun ModificarStockScreen(
         topBar = {
             BexTopBar(
                 titulo = "Modificar Stock",
-                subtitulo = tienda.ifBlank { "Encargado de Bodega" },
+                subtitulo = tienda.ifBlank { perfil.tituloPuesto },
                 onVolver = onVolver
             )
         }
@@ -194,10 +209,38 @@ fun ModificarStockScreen(
 
                     CustomTextField(
                         value = motivo,
-                        onValueChange = { motivo = it },
-                        label = "Motivo u observación (opcional)",
+                        onValueChange = {
+                            motivo = it
+                            errorMotivo = null
+                        },
+                        label = "Motivo del ajuste",
+                        isError = errorMotivo != null,
+                        errorMessage = errorMotivo,
                         imeAction = ImeAction.Done
                     )
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(BexSpacing.xs)
+                    ) {
+                        MOTIVOS_RAPIDOS_STOCK.forEach { sugerencia ->
+                            FilterChip(
+                                selected = motivo.equals(sugerencia, ignoreCase = true),
+                                onClick = {
+                                    motivo = sugerencia
+                                    errorMotivo = null
+                                },
+                                label = {
+                                    Text(
+                                        text = sugerencia,
+                                        style = MaterialTheme.typography.labelSmall
+                                    )
+                                }
+                            )
+                        }
+                    }
 
                     if (stockCalculado != null && diferencia != null) {
                         val esNegativo = stockCalculado < 0
@@ -259,6 +302,7 @@ fun ModificarStockScreen(
                 leadingIcon = { Icon(Icons.Default.Save, contentDescription = null) },
                 onClick = {
                     val num = valorTexto.trim().toIntOrNull()
+                    val motivoLimpio = motivo.trim()
                     when {
                         num == null -> {
                             errorLocal = "Ingrese una cantidad numérica válida"
@@ -272,8 +316,13 @@ fun ModificarStockScreen(
                         modo == ModoModificacionStock.SALIDA && num > prod.stock -> {
                             errorLocal = "Stock insuficiente: disponible ${prod.stock}"
                         }
+                        motivoLimpio.isEmpty() -> {
+                            errorLocal = null
+                            errorMotivo = "Indica o selecciona un motivo del ajuste para el registro"
+                        }
                         else -> {
                             errorLocal = null
+                            errorMotivo = null
                             mostrarConfirmacion = true
                         }
                     }
@@ -288,6 +337,20 @@ fun ModificarStockScreen(
                     .height(48.dp)
             ) {
                 Text("Cancelar")
+            }
+
+            if (onVerDetalleProducto != null) {
+                OutlinedButton(
+                    onClick = onVerDetalleProducto,
+                    shape = BexShapes.medium,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                ) {
+                    Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Ver Ficha / Editar Producto")
+                }
             }
 
             Spacer(modifier = Modifier.height(BexSpacing.md))
@@ -311,12 +374,11 @@ fun ModificarStockScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         HorizontalDivider()
-                        BexInfoRow("Stock actual", "${prod.stock} uds")
-                        BexInfoRow("Nuevo stock", "$stockCalculado uds", MaterialTheme.colorScheme.primary)
+                        BexInfoRow("Stock anterior", "${prod.stock} uds")
+                        BexInfoRow("Stock nuevo", "$stockCalculado uds", MaterialTheme.colorScheme.primary)
                         BexInfoRow("Diferencia", "$signo$diferencia uds")
-                        if (motivo.isNotBlank()) {
-                            BexInfoRow("Motivo", motivo.trim())
-                        }
+                        BexInfoRow("Responsable", usuarioActual.ifBlank { perfil.tituloPuesto })
+                        BexInfoRow("Motivo", motivo.trim())
                     }
                 },
                 confirmButton = {

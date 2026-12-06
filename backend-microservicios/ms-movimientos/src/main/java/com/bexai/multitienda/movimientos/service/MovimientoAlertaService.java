@@ -70,6 +70,12 @@ public class MovimientoAlertaService {
         movimiento.setEstado(estadoFinal);
         movimiento.setSolicitante(solicitanteLimpio);
         movimiento.setAprobadoPor(aprobadoPorLimpio);
+        if (request.getProductoNombre() != null) {
+            movimiento.setProductoNombre(request.getProductoNombre().trim());
+        }
+        movimiento.setStockAnterior(request.getStockAnterior());
+        movimiento.setStockNuevo(request.getStockNuevo());
+        movimiento.setDiferencia(request.getDiferencia());
 
         return movimientoRepository.save(movimiento);
     }

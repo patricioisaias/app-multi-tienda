@@ -53,6 +53,7 @@ fun CatalogoProductosScreen(
     rol: String = "Bodega",
     viewModel: ProductoViewModel = viewModel(),
     onProductoClick: (Producto) -> Unit = {},
+    onVerDetalleProducto: ((Producto) -> Unit)? = null,
     onCrearProducto: () -> Unit = {},
     onVerHistorial: () -> Unit = {},
     onVolver: () -> Unit = {}
@@ -82,10 +83,7 @@ fun CatalogoProductosScreen(
         }
     }
 
-    val tituloPantalla = when (perfil) {
-        is PerfilAdmin -> "Verificar Catálogo"
-        else -> "Stock Disponible"
-    }
+    val tituloPantalla = "Stock Disponible"
 
     val subtituloPantalla = when {
         esModificacionDirecta -> "${productosFiltrados.size} producto(s) · Toca un producto para modificar stock"
@@ -193,7 +191,8 @@ fun CatalogoProductosScreen(
                                 perfil is PerfilOperador -> "Toca para solicitar movimiento"
                                 else -> null
                             },
-                            onClick = { onProductoClick(producto) }
+                            onClick = { onProductoClick(producto) },
+                            onVerDetalle = onVerDetalleProducto?.let { cb -> { cb(producto) } }
                         )
                     }
                 }

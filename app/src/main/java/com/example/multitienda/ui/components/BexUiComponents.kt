@@ -368,7 +368,8 @@ fun BexActionCard(
 fun ProductoInfoCard(
     producto: Producto,
     modifier: Modifier = Modifier,
-    tituloSeccion: String? = null
+    tituloSeccion: String? = null,
+    mostrarImagenAmpliada: Boolean = false
 ) {
     val bajoStock = producto.stock < producto.stockMinimo
     val unidadMedida = inferirUnidadMedida(producto.nombre)
@@ -395,11 +396,43 @@ fun ProductoInfoCard(
                 )
             }
 
+            if (mostrarImagenAmpliada) {
+                Box(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    ProductoImagenCuadrada(
+                        imagenUrl = producto.imagenUrl,
+                        nombreProducto = producto.nombre,
+                        shape = BexShapes.medium,
+                        tamanoIconoPlaceholder = 52.dp,
+                        mostrarEtiquetaSinFoto = true,
+                        habilitarAmpliacion = true,
+                        tamanoCargaPx = 1024,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = BexSpacing.sm)
+                    )
+                }
+            }
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.Top
             ) {
+                if (!mostrarImagenAmpliada) {
+                    ProductoImagenCuadrada(
+                        imagenUrl = producto.imagenUrl,
+                        nombreProducto = producto.nombre,
+                        shape = BexShapes.small,
+                        tamanoIconoPlaceholder = 28.dp,
+                        habilitarAmpliacion = true,
+                        tamanoCargaPx = 384,
+                        modifier = Modifier.size(72.dp)
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = producto.nombre,

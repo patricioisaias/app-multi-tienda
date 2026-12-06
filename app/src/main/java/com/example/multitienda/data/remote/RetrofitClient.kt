@@ -191,6 +191,21 @@ object RetrofitClient {
         retrofitUsuarios.create(UsuarioApiService::class.java)
     }
 
+    /** Cliente OkHttp compartido para cargas de recursos e imágenes autenticadas. */
+    val httpClient: OkHttpClient
+        get() = okHttpBackendClient
+
+    fun resolverUrlImagenProducto(referencia: String?): String? {
+        val limpia = referencia?.trim().orEmpty()
+        if (limpia.isEmpty()) return null
+        return when {
+            limpia.startsWith("http://", ignoreCase = true) ||
+                limpia.startsWith("https://", ignoreCase = true) -> limpia
+            limpia.startsWith("/") -> baseUrlProductos().trimEnd('/') + limpia
+            else -> null
+        }
+    }
+
     /** Servicio listo para consumir MS-2 (Catálogo de Productos e Inventario) */
     val productoApi: ProductoApiService by lazy {
         retrofitProductos.create(ProductoApiService::class.java)

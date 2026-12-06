@@ -17,6 +17,7 @@ import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.EditCalendar
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.QrCode
 import androidx.compose.material.icons.filled.QrCodeScanner
@@ -44,6 +45,7 @@ import com.example.multitienda.data.local.AppDatabase
 import com.example.multitienda.data.repository.ProductoExternoRepository
 import com.example.multitienda.data.repository.ProductoRepository
 import com.example.multitienda.data.repository.ResultadoProductoExterno
+import com.example.multitienda.modelo.PerfilAcceso
 import com.example.multitienda.modelo.Producto
 import com.example.multitienda.ui.components.BexBadgeType
 import com.example.multitienda.ui.components.BexCard
@@ -61,13 +63,16 @@ import kotlinx.coroutines.launch
 @Composable
 fun ResultadoScannerScreen(
     codigo: String,
+    rol: String = "Operador",
     onAjustarStock: (String) -> Unit,
+    onModificarStockDirecto: (Int) -> Unit = {},
     onEscanearOtro: () -> Unit,
     onVolverMenu: () -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val externoRepo = remember { ProductoExternoRepository() }
+    val perfil = PerfilAcceso.desdeRol(rol)
 
     var productoEncontrado by remember { mutableStateOf<Producto?>(null) }
     var busquedaFinalizada by remember { mutableStateOf(false) }
@@ -353,12 +358,24 @@ fun ResultadoScannerScreen(
 
             Spacer(modifier = Modifier.height(BexSpacing.sm))
 
-            if (productoEncontrado != null) {
-                BotonAccion(
-                    texto = "Solicitar Movimiento de Stock",
-                    leadingIcon = { Icon(Icons.Default.EditCalendar, contentDescription = null) },
-                    onClick = { onAjustarStock(codigo) }
-                )
+            val prod = productoEncontrado
+            if (prod != null) {
+                when {
+                    perfil.puedeModificarStockDirecto() -> {
+                        BotonAccion(
+                            texto = "Modificar Stock",
+                            leadingIcon = { Icon(Icons.Default.Inventory2, contentDescription = null) },
+                            onClick = { onModificarStockDirecto(prod.id) }
+                        )
+                    }
+                    perfil.puedeSolicitarMovimientos() -> {
+                        BotonAccion(
+                            texto = "Solicitar Movimiento de Stock",
+                            leadingIcon = { Icon(Icons.Default.EditCalendar, contentDescription = null) },
+                            onClick = { onAjustarStock(codigo) }
+                        )
+                    }
+                }
             }
 
             OutlinedButton(

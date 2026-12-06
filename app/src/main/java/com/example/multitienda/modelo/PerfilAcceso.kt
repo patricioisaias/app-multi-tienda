@@ -84,7 +84,7 @@ class PerfilOperador : PerfilAcceso(
     )
 
     override fun puedeConsultarCatalogo(): Boolean = true
-    override fun puedeModificarStockDirecto(): Boolean = true
+    override fun puedeModificarStockDirecto(): Boolean = false
     override fun puedeRegistrarConteoFisico(): Boolean = true
     override fun puedeSolicitarMovimientos(): Boolean = true
     override fun puedeSeleccionarTienda(): Boolean = true
@@ -134,13 +134,15 @@ class PerfilAdmin : PerfilAcceso(
 
     override fun obtenerPermisosHabilitados(): List<String> = listOf(
         "Agregar nuevos usuarios y modificar cuentas existentes",
-        "Ingresar productos nuevos utilizando el escáner",
-        "Verificar, editar y eliminar productos del catálogo",
-        "Administrar tiendas habilitadas y suspendidas"
+        "Ingresar productos nuevos utilizando el escáner y fotografías",
+        "Consultar stock disponible y modificar existencias directamente",
+        "Editar y eliminar productos, categorías y tiendas habilitadas"
     )
 
     override fun puedeCrearEditarEliminarProductos(): Boolean = true
     override fun puedeConsultarCatalogo(): Boolean = true
+    override fun puedeModificarStockDirecto(): Boolean = true
+    override fun puedeVerHistorialMovimientos(): Boolean = true
     override fun puedeGestionarUsuarios(): Boolean = true
     override fun puedeAdministrarTiendas(): Boolean = true
     override fun operaEnRedGlobal(): Boolean = true

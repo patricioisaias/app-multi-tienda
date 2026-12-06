@@ -304,8 +304,8 @@ fun MenuPrincipalScreen(
                     )
 
                     BexActionCard(
-                        titulo = "Verificar Catálogo",
-                        descripcion = "Inspecciona, edita o elimina productos registrados",
+                        titulo = "Consultar Stock Disponible",
+                        descripcion = "Revisa el catálogo, modifica stock directamente o edita productos",
                         icono = Icons.Default.Inventory2,
                         onClick = onNavigateToCatalogo
                     )

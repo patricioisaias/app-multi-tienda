@@ -14,8 +14,12 @@ import retrofit2.http.Path
 
 data class MovimientoRequestDto(
     val codigoBarras: String,
+    val productoNombre: String = "",
     val tipo: String,
     val cantidad: Int,
+    val stockAnterior: Int? = null,
+    val stockNuevo: Int? = null,
+    val diferencia: Int? = null,
     val motivo: String = "",
     val tienda: String = "",
     val fechaMillis: Long = System.currentTimeMillis(),
@@ -34,8 +38,12 @@ data class ActualizarEstadoMovimientoRequestDto(
 data class MovimientoRemotoDto(
     val id: Long = 0,
     val codigoBarras: String = "",
+    val productoNombre: String = "",
     val tipo: String = "",
     val cantidad: Int = 0,
+    val stockAnterior: Int? = null,
+    val stockNuevo: Int? = null,
+    val diferencia: Int? = null,
     val motivo: String = "",
     val tienda: String = "",
     val fechaMillis: Long = 0L,

@@ -12,9 +12,11 @@ import java.util.List;
 public class ProductoService {
 
     private final ProductoRepository repository;
+    private final ProductoImagenService imagenService;
 
-    public ProductoService(ProductoRepository repository) {
+    public ProductoService(ProductoRepository repository, ProductoImagenService imagenService) {
         this.repository = repository;
+        this.imagenService = imagenService;
     }
 
     public List<Producto> listar() {
@@ -56,6 +58,22 @@ public class ProductoService {
         if (datos.getSucursal() != null && !datos.getSucursal().isBlank()) {
             actual.setSucursal(datos.getSucursal());
         }
+        String imagenAnterior = actual.getImagenUrl();
+        String imagenNueva = datos.getImagenUrl();
+        if (imagenAnterior != null && !imagenAnterior.equals(imagenNueva)) {
+            imagenService.eliminarImagenSiLocal(imagenAnterior);
+        }
+        actual.setImagenUrl(imagenNueva);
+        return repository.save(actual);
+    }
+
+    public Producto actualizarImagen(Long id, String nuevaImagenUrl) {
+        Producto actual = obtenerPorId(id);
+        String anterior = actual.getImagenUrl();
+        if (anterior != null && !anterior.equals(nuevaImagenUrl)) {
+            imagenService.eliminarImagenSiLocal(anterior);
+        }
+        actual.setImagenUrl(nuevaImagenUrl);
         return repository.save(actual);
     }
 
@@ -71,6 +89,7 @@ public class ProductoService {
 
     public void eliminar(Long id) {
         Producto actual = obtenerPorId(id);
+        imagenService.eliminarImagenSiLocal(actual.getImagenUrl());
         repository.delete(actual);
     }
 }

@@ -1533,11 +1533,27 @@ class InventarioCoberturaTest {
             movRepo.registrar(
                 match {
                     it.estado == Movimiento.ESTADO_ACREDITADO &&
+                        it.productoNombre == "Jugo Naranja 1L" &&
+                        it.stockAnterior == 12 &&
+                        it.stockNuevo == 20 &&
                         it.cantidad == 8 &&
-                        it.aprobadoPor == "Daniel"
+                        it.solicitante == "Daniel" &&
+                        it.aprobadoPor == "Daniel" &&
+                        it.motivo == "Reposición directa" &&
+                        it.fechaMillis > 0L
                 }
             )
         }
+
+        // Gestión de fotografía del producto (asignar, reemplazar y eliminar)
+        prodVm.onImagenUrlChange("/api/productos/imagenes/prod_demo.jpg")
+        assertEquals("/api/productos/imagenes/prod_demo.jpg", prodVm.form.value.imagenUrl)
+        prodVm.actualizarImagenProducto(15, "/api/productos/imagenes/prod_nuevo.jpg")
+        advanceUntilIdle()
+        assertEquals("/api/productos/imagenes/prod_nuevo.jpg", prodVm.detalle.value?.imagenUrl)
+        prodVm.actualizarImagenProducto(15, null)
+        advanceUntilIdle()
+        assertNull(prodVm.detalle.value?.imagenUrl)
     }
 
     private suspend fun TestScope.escenario45_openFoodFacts_consultaExitosaNoEncontradoYError() {

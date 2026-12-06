@@ -24,6 +24,7 @@ import com.example.multitienda.data.local.AppDatabase
 import com.example.multitienda.data.remote.RetrofitClient
 import com.example.multitienda.data.repository.TiendaRepository
 import com.example.multitienda.modelo.PerfilAcceso
+import com.example.multitienda.util.BexFeedbackBus
 import com.example.multitienda.ui.screens.admin.AdminCategoriasScreen
 import com.example.multitienda.ui.screens.admin.AdminUsuariosScreen
 import com.example.multitienda.ui.screens.auth.LoginScreen
@@ -216,31 +217,39 @@ fun AppNavigation() {
             )
         }
 
-        // 5. Formulario de Solicitud de Movimiento (Operador -> Bodega)
+        // 5. Formulario de Solicitud de Movimiento (EXCLUSIVO Operador -> Bodega)
         composable(
             route = AppRoutes.AJUSTE,
             arguments = listOf(navArgument("codigo") { type = NavType.StringType })
         ) { backStackEntry ->
-            val codigoArg = backStackEntry.arguments?.getString("codigo") ?: ""
-            val codigoLimpio = if (codigoArg == "manual") "" else codigoArg
-
-            FormularioAjusteScreen(
-                codigoInicial = codigoLimpio,
-                tienda = tiendaActual,
-                solicitante = usuarioActual,
-                onAbrirScanner = {
-                    navController.navigate(AppRoutes.SCANNER)
-                },
-                onAjusteConfirmado = { codigo, tipo, cantidad, motivo ->
-                    val motivoSeguro = if (motivo.isBlank()) "SinObservacion" else motivo
-                    navController.navigate(
-                        AppRoutes.resumen(codigo, tipo, cantidad, motivoSeguro)
-                    )
-                },
-                onVolver = {
+            val perfil = PerfilAcceso.desdeRol(rolActual)
+            if (!perfil.puedeSolicitarMovimientos()) {
+                LaunchedEffect(Unit) {
+                    BexFeedbackBus.mostrarError("Solo el perfil Operador envía solicitudes a bodega. Usa Modificar Stock directamente.")
                     navController.popBackStack()
                 }
-            )
+            } else {
+                val codigoArg = backStackEntry.arguments?.getString("codigo") ?: ""
+                val codigoLimpio = if (codigoArg == "manual") "" else codigoArg
+
+                FormularioAjusteScreen(
+                    codigoInicial = codigoLimpio,
+                    tienda = tiendaActual,
+                    solicitante = usuarioActual,
+                    onAbrirScanner = {
+                        navController.navigate(AppRoutes.SCANNER)
+                    },
+                    onAjusteConfirmado = { codigo, tipo, cantidad, motivo ->
+                        val motivoSeguro = if (motivo.isBlank()) "SinObservacion" else motivo
+                        navController.navigate(
+                            AppRoutes.resumen(codigo, tipo, cantidad, motivoSeguro)
+                        )
+                    },
+                    onVolver = {
+                        navController.popBackStack()
+                    }
+                )
+            }
         }
 
         // 6. Resumen de Solicitud Enviada
@@ -395,9 +404,13 @@ fun AppNavigation() {
             val codigo = Uri.decode(backStackEntry.arguments?.getString("codigo") ?: "")
             ResultadoScannerScreen(
                 codigo = codigo,
+                rol = rolActual,
                 onAjustarStock = { cod ->
                     val codEncoded = Uri.encode(cod)
                     navController.navigate("ajuste/$codEncoded")
+                },
+                onModificarStockDirecto = { idProducto ->
+                    navController.navigate(InventarioRoutes.modificarStock(idProducto))
                 },
                 onEscanearOtro = {
                     navController.navigate("scanner") {
@@ -446,11 +459,16 @@ fun AppNavigation() {
             )
         }
 
-        // Alertas de Quiebre de Stock (Operador solicita reposición pendiente)
+        // Alertas de Quiebre de Stock (Operador solicita reposición; Bodega/Admin modifica directo)
         composable("alertas") {
+            val perfil = PerfilAcceso.desdeRol(rolActual)
             AlertasQuiebreScreen(
                 onDeclararReposicion = { id ->
-                    navController.navigate("reposicion/$id")
+                    if (perfil.puedeModificarStockDirecto()) {
+                        navController.navigate(InventarioRoutes.modificarStock(id))
+                    } else {
+                        navController.navigate("reposicion/$id")
+                    }
                 },
                 onVolver = {
                     navController.popBackStack()
@@ -458,20 +476,29 @@ fun AppNavigation() {
             )
         }
 
-        // Solicitar Reposición (envía solicitud PENDIENTE al Encargado de Bodega)
+        // Solicitar Reposición (EXCLUSIVO Operador -> envía solicitud PENDIENTE a Bodega)
         composable(
             route = "reposicion/{id}",
             arguments = listOf(navArgument("id") { type = NavType.IntType })
         ) { backStackEntry ->
             val prodId = backStackEntry.arguments?.getInt("id") ?: 0
-            DeclararReposicionScreen(
-                productoId = prodId,
-                tiendaActiva = tiendaActual,
-                solicitante = usuarioActual,
-                onVolver = {
-                    navController.popBackStack()
+            val perfil = PerfilAcceso.desdeRol(rolActual)
+            if (!perfil.puedeSolicitarMovimientos()) {
+                LaunchedEffect(Unit) {
+                    navController.navigate(InventarioRoutes.modificarStock(prodId)) {
+                        popUpTo("reposicion/{id}") { inclusive = true }
+                    }
                 }
-            )
+            } else {
+                DeclararReposicionScreen(
+                    productoId = prodId,
+                    tiendaActiva = tiendaActual,
+                    solicitante = usuarioActual,
+                    onVolver = {
+                        navController.popBackStack()
+                    }
+                )
+            }
         }
 
         // Administración de Tiendas (Exclusivo Admin)
@@ -497,9 +524,6 @@ fun AppNavigation() {
             DiferenciasStockScreen(
                 onRectificar = { id ->
                     navController.navigate(InventarioRoutes.modificarStock(id))
-                },
-                onIrAlertasReposicion = {
-                    navController.navigate("alertas")
                 },
                 onVolver = {
                     navController.popBackStack()

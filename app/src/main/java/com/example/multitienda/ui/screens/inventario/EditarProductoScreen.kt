@@ -21,6 +21,7 @@ import com.example.multitienda.viewmodel.ProductoViewModel
 fun EditarProductoScreen(
     productoId: Int,
     tienda: String = "",
+    usuarioActual: String = "Administrador",
     viewModel: ProductoViewModel = viewModel(),
     onGuardado: () -> Unit = {},
     onVolver: () -> Unit = {}
@@ -70,9 +71,10 @@ fun EditarProductoScreen(
             onPrecioChange = viewModel::onPrecioChange,
             onStockChange = viewModel::onStockChange,
             onStockMinimoChange = viewModel::onStockMinimoChange,
+            onImagenUrlChange = viewModel::onImagenUrlChange,
             categoriasDisponibles = categorias.map { it.nombre },
             onEscanearCodigo = { mostrarEscaner = true },
-            onGuardar = { viewModel.guardar(tienda) },
+            onGuardar = { viewModel.guardar(tienda, usuarioActual) },
             onVolver = onVolver,
             modifier = Modifier.padding(paddingValues)
         )

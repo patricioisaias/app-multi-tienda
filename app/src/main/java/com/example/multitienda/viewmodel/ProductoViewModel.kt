@@ -132,6 +132,10 @@ class ProductoViewModel @JvmOverloads constructor(
         _form.update { it.copy(stockMinimo = valor, errorStockMinimo = null) }
     }
 
+    fun onImagenUrlChange(url: String?) {
+        _form.update { it.copy(imagenUrl = url?.trim()?.takeIf { s -> s.isNotEmpty() }) }
+    }
+
     fun cargarParaEditar(id: Int) {
         viewModelScope.launch {
             val producto = productoRepository.obtenerPorId(id) ?: return@launch
@@ -142,8 +146,24 @@ class ProductoViewModel @JvmOverloads constructor(
                 categoria = producto.categoria,
                 precio = producto.precio.toString(),
                 stock = producto.stock.toString(),
-                stockMinimo = producto.stockMinimo.toString()
+                stockMinimo = producto.stockMinimo.toString(),
+                imagenUrl = producto.imagenUrl
             )
+        }
+    }
+
+    fun actualizarImagenProducto(productoId: Int, nuevaImagenUrl: String?) {
+        viewModelScope.launch {
+            val producto = productoRepository.obtenerPorId(productoId) ?: return@launch
+            val limpia = nuevaImagenUrl?.trim()?.takeIf { it.isNotEmpty() }
+            val actualizado = producto.copy(imagenUrl = limpia)
+            productoRepository.actualizar(actualizado)
+            _detalle.value = actualizado
+            if (limpia == null) {
+                BexFeedbackBus.mostrarExito("Fotografía eliminada de '${producto.nombre}'.")
+            } else {
+                BexFeedbackBus.mostrarExito("Fotografía actualizada para '${producto.nombre}'.")
+            }
         }
     }
 
@@ -153,7 +173,7 @@ class ProductoViewModel @JvmOverloads constructor(
         }
     }
 
-    fun guardar(tienda: String = "") {
+    fun guardar(tienda: String = "", usuarioActual: String = "Administrador") {
         val f = _form.value
         val codigo = f.codigoBarras.trim()
         val nombre = f.nombre.trim()
@@ -215,19 +235,27 @@ class ProductoViewModel @JvmOverloads constructor(
                 precio = precio!!,
                 stock = stock!!,
                 stockMinimo = stockMinimo!!,
-                sucursal = sucursalFinal
+                sucursal = sucursalFinal,
+                imagenUrl = f.imagenUrl?.trim()?.takeIf { it.isNotEmpty() }
             )
+
+            val responsable = usuarioActual.trim().ifBlank { "Administrador" }
 
             if (f.esEdicion) {
                 productoRepository.actualizar(producto)
-                val diferencia = producto.stock - (anterior?.stock ?: producto.stock)
+                val stockAnterior = anterior?.stock ?: producto.stock
+                val diferencia = producto.stock - stockAnterior
                 if (diferencia != 0) {
                     registrarMovimiento(
                         codigo = producto.codigoBarras,
+                        productoNombre = producto.nombre,
                         tipo = if (diferencia > 0) "Entrada" else "Salida",
                         cantidad = diferencia,
-                        motivo = "Edición de producto",
-                        tienda = tienda
+                        stockAnterior = stockAnterior,
+                        stockNuevo = producto.stock,
+                        motivo = "Corrección directa en edición de producto",
+                        tienda = tienda.ifBlank { sucursalFinal },
+                        responsable = responsable
                     )
                 }
                 BexFeedbackBus.mostrarExito("Producto '${producto.nombre}' actualizado correctamente.")
@@ -236,10 +264,14 @@ class ProductoViewModel @JvmOverloads constructor(
                 if (producto.stock > 0) {
                     registrarMovimiento(
                         codigo = producto.codigoBarras,
+                        productoNombre = producto.nombre,
                         tipo = "Entrada",
                         cantidad = producto.stock,
-                        motivo = "Creación de producto",
-                        tienda = tienda
+                        stockAnterior = 0,
+                        stockNuevo = producto.stock,
+                        motivo = "Registro inicial de producto",
+                        tienda = tienda.ifBlank { sucursalFinal },
+                        responsable = responsable
                     )
                 }
                 BexFeedbackBus.mostrarExito("Producto '${producto.nombre}' creado correctamente.")
@@ -281,8 +313,11 @@ class ProductoViewModel @JvmOverloads constructor(
             movimientoRepository.registrar(
                 Movimiento(
                     codigoBarras = producto.codigoBarras,
+                    productoNombre = producto.nombre,
                     tipo = "Conteo",
                     cantidad = diferencia,
+                    stockAnterior = producto.stock,
+                    stockNuevo = nuevoStock,
                     motivo = motivo.ifBlank { "Conteo físico" },
                     tienda = tienda,
                     estado = if (requiereAprobacion) {
@@ -291,6 +326,7 @@ class ProductoViewModel @JvmOverloads constructor(
                         Movimiento.ESTADO_ACREDITADO
                     },
                     solicitante = solicitante.trim(),
+                    aprobadoPor = if (requiereAprobacion) "" else solicitante.trim(),
                     cantidadSolicitada = nuevoStock
                 )
             )
@@ -307,8 +343,10 @@ class ProductoViewModel @JvmOverloads constructor(
     }
 
     /**
-     * Modificación directa de stock para el perfil Encargado de Bodega.
-     * Aplica el cambio en Room + ms-productos y deja trazabilidad acreditada en movimientos.
+     * Modificación directa de stock para los perfiles Encargado de Bodega y Administrador.
+     * Aplica el cambio en Room + ms-productos y registra auditoría completa:
+     * producto afectado, stock anterior, stock nuevo, diferencia, usuario responsable,
+     * fecha/hora y motivo del ajuste.
      */
     fun modificarStockDirecto(
         id: Int,
@@ -326,23 +364,34 @@ class ProductoViewModel @JvmOverloads constructor(
 
         viewModelScope.launch {
             val producto = productoRepository.obtenerPorId(id) ?: return@launch
-            val diferencia = nuevoStock - producto.stock
+            val stockAnterior = producto.stock
+            val diferencia = nuevoStock - stockAnterior
+            val responsable = usuario.trim().ifBlank { "Usuario" }
+            val motivoFinal = motivo.trim().ifBlank { "Ajuste directo de existencias" }
+
             productoRepository.actualizarStock(producto.id, nuevoStock)
             movimientoRepository.registrar(
                 Movimiento(
                     codigoBarras = producto.codigoBarras,
+                    productoNombre = producto.nombre,
                     tipo = tipoMovimiento,
                     cantidad = diferencia,
-                    motivo = motivo.trim().ifBlank { "Modificación directa de stock en bodega" },
-                    tienda = tienda,
+                    stockAnterior = stockAnterior,
+                    stockNuevo = nuevoStock,
+                    motivo = motivoFinal,
+                    tienda = tienda.ifBlank { producto.sucursal },
+                    fechaMillis = System.currentTimeMillis(),
                     estado = Movimiento.ESTADO_ACREDITADO,
-                    solicitante = usuario.trim(),
-                    aprobadoPor = usuario.trim(),
+                    solicitante = responsable,
+                    aprobadoPor = responsable,
                     cantidadSolicitada = nuevoStock
                 )
             )
             _detalle.value = producto.copy(stock = nuevoStock)
-            BexFeedbackBus.mostrarExito("Stock de '${producto.nombre}' actualizado a $nuevoStock uds.")
+            val signo = if (diferencia >= 0) "+" else ""
+            BexFeedbackBus.mostrarExito(
+                "Stock de '${producto.nombre}' actualizado: $stockAnterior → $nuevoStock uds ($signo$diferencia)."
+            )
             _conteoGuardado.value = true
         }
     }
@@ -390,18 +439,30 @@ class ProductoViewModel @JvmOverloads constructor(
 
     private suspend fun registrarMovimiento(
         codigo: String,
+        productoNombre: String = "",
         tipo: String,
         cantidad: Int,
+        stockAnterior: Int = 0,
+        stockNuevo: Int = 0,
         motivo: String,
-        tienda: String
+        tienda: String,
+        responsable: String = ""
     ) {
         movimientoRepository.registrar(
             Movimiento(
                 codigoBarras = codigo,
+                productoNombre = productoNombre,
                 tipo = tipo,
                 cantidad = cantidad,
+                stockAnterior = stockAnterior,
+                stockNuevo = stockNuevo,
                 motivo = motivo,
-                tienda = tienda
+                tienda = tienda,
+                fechaMillis = System.currentTimeMillis(),
+                estado = Movimiento.ESTADO_ACREDITADO,
+                solicitante = responsable,
+                aprobadoPor = responsable,
+                cantidadSolicitada = stockNuevo
             )
         )
     }

@@ -7,6 +7,7 @@ import androidx.navigation.NavType
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
 import com.example.multitienda.modelo.PerfilAcceso
+import com.example.multitienda.modelo.PerfilAdmin
 import com.example.multitienda.modelo.PerfilOperador
 import com.example.multitienda.ui.screens.inventario.CatalogoProductosScreen
 import com.example.multitienda.ui.screens.inventario.ConfirmarEliminarScreen
@@ -47,19 +48,23 @@ fun NavGraphBuilder.inventarioNavGraph(
             rol = rol,
             onProductoClick = { producto ->
                 when {
-                    // Operador: al seleccionar un producto en Stock Disponible va a Solicitar Movimiento
+                    // Operador: único perfil que envía solicitudes de movimiento al encargado de bodega
                     perfil is PerfilOperador -> {
                         navController.navigate(AppRoutes.ajuste(producto.codigoBarras))
                     }
-                    // Encargado de Bodega: modificación directa de stock con confirmación
+                    // Encargado de Bodega y Administrador: navegan directamente a Modificar Stock
                     perfil.puedeModificarStockDirecto() -> {
                         navController.navigate(InventarioRoutes.modificarStock(producto.id))
                     }
-                    // Administrador: detalle completo (editar / eliminar)
                     else -> {
                         navController.navigate(InventarioRoutes.detalle(producto.id))
                     }
                 }
+            },
+            onVerDetalleProducto = if (perfil is PerfilAdmin) {
+                { producto -> navController.navigate(InventarioRoutes.detalle(producto.id)) }
+            } else {
+                null
             },
             onCrearProducto = {
                 navController.navigate(InventarioRoutes.CREAR)
@@ -77,7 +82,7 @@ fun NavGraphBuilder.inventarioNavGraph(
     ) { backStackEntry ->
         val id = backStackEntry.arguments?.getInt("id") ?: 0
         val perfil = PerfilAcceso.desdeRol(rol)
-        // Guardia de autorización estricta: un Operador jamás puede entrar a Modificar Stock
+        // Guardia de autorización estricta: solo Encargado de Bodega y Administrador pueden modificar stock
         if (!perfil.puedeModificarStockDirecto()) {
             LaunchedEffect(Unit) {
                 BexFeedbackBus.mostrarError("No tienes autorización para modificar stock directamente.")
@@ -87,7 +92,13 @@ fun NavGraphBuilder.inventarioNavGraph(
             ModificarStockScreen(
                 productoId = id,
                 tienda = tienda,
+                rol = rol,
                 usuarioActual = usuario,
+                onVerDetalleProducto = if (perfil is PerfilAdmin) {
+                    { navController.navigate(InventarioRoutes.detalle(id)) }
+                } else {
+                    null
+                },
                 onGuardado = { navController.popBackStack() },
                 onVolver = { navController.popBackStack() }
             )
@@ -113,6 +124,7 @@ fun NavGraphBuilder.inventarioNavGraph(
     composable(InventarioRoutes.CREAR) {
         CrearProductoScreen(
             tienda = tienda,
+            usuarioActual = usuario,
             onGuardado = { navController.popBackStack() },
             onVolver = { navController.popBackStack() }
         )
@@ -126,6 +138,7 @@ fun NavGraphBuilder.inventarioNavGraph(
         EditarProductoScreen(
             productoId = id,
             tienda = tienda,
+            usuarioActual = usuario,
             onGuardado = { navController.popBackStack() },
             onVolver = { navController.popBackStack() }
         )

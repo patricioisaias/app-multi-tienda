@@ -9,9 +9,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -31,7 +36,8 @@ import com.example.multitienda.ui.theme.BexSpacing
 fun ProductoCard(
     producto: Producto,
     onClick: () -> Unit = {},
-    accionHint: String? = null
+    accionHint: String? = null,
+    onVerDetalle: (() -> Unit)? = null
 ) {
     val bajoStock = producto.stock < producto.stockMinimo
 
@@ -57,9 +63,19 @@ fun ProductoCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(BexSpacing.lg),
+                .padding(BexSpacing.md),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            // Miniatura cuadrada 1:1 del producto (o imagen genérica si no tiene foto)
+            ProductoImagenCuadrada(
+                imagenUrl = producto.imagenUrl,
+                nombreProducto = producto.nombre,
+                shape = BexShapes.small,
+                tamanoIconoPlaceholder = 24.dp,
+                tamanoCargaPx = 256,
+                modifier = Modifier.size(64.dp)
+            )
+            Spacer(modifier = Modifier.width(12.dp))
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(3.dp)
@@ -94,7 +110,7 @@ fun ProductoCard(
                     )
                 }
             }
-            Spacer(modifier = Modifier.width(12.dp))
+            Spacer(modifier = Modifier.width(10.dp))
             Column(
                 horizontalAlignment = Alignment.End,
                 verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -114,6 +130,20 @@ fun ProductoCard(
                     texto = if (bajoStock) "Bajo stock" else "Normal",
                     tipo = if (bajoStock) BexBadgeType.ERROR else BexBadgeType.SUCCESS
                 )
+            }
+            if (onVerDetalle != null) {
+                Spacer(modifier = Modifier.width(2.dp))
+                IconButton(
+                    onClick = onVerDetalle,
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Edit,
+                        contentDescription = "Ver ficha o editar ${producto.nombre}",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
             }
         }
     }

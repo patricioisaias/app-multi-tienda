@@ -32,10 +32,14 @@ class MovimientoRepository(
             api?.registrarMovimiento(
                 MovimientoRequestDto(
                     codigoBarras = movimiento.codigoBarras,
+                    productoNombre = movimiento.productoNombre,
                     tipo = movimiento.tipo,
                     cantidad = abs(
                         if (movimiento.cantidadSolicitada > 0) movimiento.cantidadSolicitada else movimiento.cantidad
                     ).coerceAtLeast(1),
+                    stockAnterior = movimiento.stockAnterior,
+                    stockNuevo = movimiento.stockNuevo,
+                    diferencia = movimiento.cantidad,
                     motivo = movimiento.motivo,
                     tienda = movimiento.tienda.ifBlank { "Bodega Pudahuel (Central)" },
                     fechaMillis = movimiento.fechaMillis,

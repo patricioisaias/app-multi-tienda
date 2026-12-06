@@ -36,6 +36,7 @@ import com.example.multitienda.ui.components.BexCard
 import com.example.multitienda.ui.components.BexEmptyState
 import com.example.multitienda.ui.components.BexStatusBadge
 import com.example.multitienda.ui.components.BexTopBar
+import com.example.multitienda.ui.components.ProductoImagenCuadrada
 import com.example.multitienda.ui.theme.BexShapes
 import com.example.multitienda.ui.theme.BexSpacing
 import com.example.multitienda.viewmodel.DashboardViewModel
@@ -108,8 +109,17 @@ private fun ItemAlertaQuiebre(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top
+                verticalAlignment = Alignment.CenterVertically
             ) {
+                ProductoImagenCuadrada(
+                    imagenUrl = producto.imagenUrl,
+                    nombreProducto = producto.nombre,
+                    shape = BexShapes.small,
+                    tamanoIconoPlaceholder = 22.dp,
+                    tamanoCargaPx = 256,
+                    modifier = Modifier.size(52.dp)
+                )
+                Spacer(modifier = Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = producto.nombre,

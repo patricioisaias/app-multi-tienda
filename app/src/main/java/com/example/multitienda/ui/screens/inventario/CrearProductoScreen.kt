@@ -20,6 +20,7 @@ import com.example.multitienda.viewmodel.ProductoViewModel
 @Composable
 fun CrearProductoScreen(
     tienda: String = "",
+    usuarioActual: String = "Administrador",
     viewModel: ProductoViewModel = viewModel(),
     onGuardado: () -> Unit = {},
     onVolver: () -> Unit = {}
@@ -78,12 +79,13 @@ fun CrearProductoScreen(
             onPrecioChange = viewModel::onPrecioChange,
             onStockChange = viewModel::onStockChange,
             onStockMinimoChange = viewModel::onStockMinimoChange,
+            onImagenUrlChange = viewModel::onImagenUrlChange,
             categoriasDisponibles = categorias.map { it.nombre },
             onEscanearCodigo = { mostrarEscaner = true },
             estadoExterno = estadoExterno,
             onConsultarApiExterna = { viewModel.consultarProductoExterno() },
             onAplicarExterno = { viewModel.aplicarDatosExternosAlFormulario() },
-            onGuardar = { viewModel.guardar(tienda) },
+            onGuardar = { viewModel.guardar(tienda, usuarioActual) },
             onVolver = onVolver,
             modifier = Modifier.padding(paddingValues)
         )

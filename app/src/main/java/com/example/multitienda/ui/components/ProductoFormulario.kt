@@ -59,6 +59,7 @@ fun ProductoFormulario(
     onPrecioChange: (String) -> Unit,
     onStockChange: (String) -> Unit,
     onStockMinimoChange: (String) -> Unit,
+    onImagenUrlChange: ((String?) -> Unit)? = null,
     categoriasDisponibles: List<String> = CategoriaRepository.categoriasIniciales.map { it.nombre },
     onEscanearCodigo: (() -> Unit)? = null,
     estadoExterno: ResultadoProductoExterno = ResultadoProductoExterno.Inactivo,
@@ -90,6 +91,14 @@ fun ProductoFormulario(
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+
+        if (onImagenUrlChange != null) {
+            SelectorFotografiaProducto(
+                imagenUrl = form.imagenUrl,
+                nombreProducto = form.nombre,
+                onImagenSeleccionada = onImagenUrlChange
+            )
+        }
 
         BexCard {
             Column(

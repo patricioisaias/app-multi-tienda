@@ -2,9 +2,16 @@ package cl.bexai.productos.controller;
 
 import cl.bexai.productos.dto.StockRequest;
 import cl.bexai.productos.model.Producto;
+import cl.bexai.productos.service.ProductoImagenService;
 import cl.bexai.productos.service.ProductoService;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.TimeUnit;
+import org.springframework.core.io.Resource;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -15,8 +22,10 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
@@ -31,9 +40,11 @@ import org.springframework.web.server.ResponseStatusException;
 public class ProductoController {
 
     private final ProductoService service;
+    private final ProductoImagenService imagenService;
 
-    public ProductoController(ProductoService service) {
+    public ProductoController(ProductoService service, ProductoImagenService imagenService) {
         this.service = service;
+        this.imagenService = imagenService;
     }
 
     @GetMapping
@@ -89,6 +100,38 @@ public class ProductoController {
     ) {
         exigirAdmin(rol);
         service.eliminar(id);
+    }
+
+    @PostMapping(value = "/imagenes", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @ResponseStatus(HttpStatus.CREATED)
+    public Map<String, String> subirImagen(
+            @RequestParam("archivo") MultipartFile archivo,
+            @RequestHeader(value = "X-User-Role", required = false) String rol
+    ) {
+        exigirAdmin(rol);
+        String nombreArchivo = imagenService.guardarImagen(archivo);
+        return Map.of(
+                "nombreArchivo", nombreArchivo,
+                "imagenUrl", ProductoImagenService.PREFIJO_URL + nombreArchivo
+        );
+    }
+
+    @GetMapping("/imagenes/{nombreArchivo}")
+    public ResponseEntity<Resource> obtenerImagen(@PathVariable String nombreArchivo) {
+        Resource recurso = imagenService.cargarImagen(nombreArchivo);
+        return ResponseEntity.ok()
+                .contentType(imagenService.resolverMediaType(nombreArchivo))
+                .cacheControl(CacheControl.maxAge(1, TimeUnit.DAYS))
+                .body(recurso);
+    }
+
+    @DeleteMapping("/{id}/imagen")
+    public Producto eliminarImagenProducto(
+            @PathVariable Long id,
+            @RequestHeader(value = "X-User-Role", required = false) String rol
+    ) {
+        exigirAdmin(rol);
+        return service.actualizarImagen(id, null);
     }
 
     private void exigirBodegaOAdmin(String rol) {

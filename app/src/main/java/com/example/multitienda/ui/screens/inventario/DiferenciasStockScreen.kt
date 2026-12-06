@@ -44,6 +44,7 @@ import com.example.multitienda.ui.components.BexCard
 import com.example.multitienda.ui.components.BexEmptyState
 import com.example.multitienda.ui.components.BexStatusBadge
 import com.example.multitienda.ui.components.BexTopBar
+import com.example.multitienda.ui.components.ProductoImagenCuadrada
 import com.example.multitienda.ui.theme.BexShapes
 import com.example.multitienda.ui.theme.BexSpacing
 import com.example.multitienda.viewmodel.HistorialViewModel
@@ -65,7 +66,7 @@ private enum class VistaControlStock(val etiqueta: String) {
 @Composable
 fun DiferenciasStockScreen(
     onRectificar: (Int) -> Unit,
-    onIrAlertasReposicion: () -> Unit = {},
+    onIrAlertasReposicion: (() -> Unit)? = null,
     onVolver: () -> Unit,
     productoViewModel: ProductoViewModel = viewModel(),
     historialViewModel: HistorialViewModel = viewModel()
@@ -142,21 +143,23 @@ fun DiferenciasStockScreen(
                         modifier = Modifier.weight(1f)
                     )
                 } else {
-                    OutlinedButton(
-                        onClick = onIrAlertasReposicion,
-                        shape = BexShapes.medium,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.NotificationsActive,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("Ir a Alertas de Reposición")
-                    }
+                    if (onIrAlertasReposicion != null) {
+                        OutlinedButton(
+                            onClick = onIrAlertasReposicion,
+                            shape = BexShapes.medium,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.NotificationsActive,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Ir a Alertas de Reposición")
+                        }
 
-                    Spacer(modifier = Modifier.height(BexSpacing.sm))
+                        Spacer(modifier = Modifier.height(BexSpacing.sm))
+                    }
 
                     LazyColumn(
                         modifier = Modifier.weight(1f),
@@ -218,8 +221,17 @@ private fun TarjetaBajoMinimo(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top
+                verticalAlignment = Alignment.CenterVertically
             ) {
+                ProductoImagenCuadrada(
+                    imagenUrl = producto.imagenUrl,
+                    nombreProducto = producto.nombre,
+                    shape = BexShapes.small,
+                    tamanoIconoPlaceholder = 22.dp,
+                    tamanoCargaPx = 256,
+                    modifier = Modifier.size(52.dp)
+                )
+                Spacer(modifier = Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = producto.nombre,

@@ -34,6 +34,7 @@ import com.example.multitienda.modelo.PerfilOperador
 import com.example.multitienda.ui.components.BexTopBar
 import com.example.multitienda.ui.components.BotonAccion
 import com.example.multitienda.ui.components.ProductoInfoCard
+import com.example.multitienda.ui.components.SelectorFotografiaProducto
 import com.example.multitienda.ui.theme.BexDimensions
 import com.example.multitienda.ui.theme.BexShapes
 import com.example.multitienda.ui.theme.BexSpacing
@@ -87,7 +88,21 @@ fun DetalleProductoScreen(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(BexSpacing.md)
         ) {
-            ProductoInfoCard(producto = productoActual)
+            ProductoInfoCard(
+                producto = productoActual,
+                mostrarImagenAmpliada = true
+            )
+
+            if (perfil.puedeCrearEditarEliminarProductos()) {
+                SelectorFotografiaProducto(
+                    imagenUrl = productoActual.imagenUrl,
+                    nombreProducto = productoActual.nombre,
+                    tituloSeccion = "Gestionar fotografía",
+                    onImagenSeleccionada = { nuevaRuta ->
+                        viewModel.actualizarImagenProducto(productoActual.id, nuevaRuta)
+                    }
+                )
+            }
 
             Spacer(modifier = Modifier.height(BexSpacing.xs))
 
