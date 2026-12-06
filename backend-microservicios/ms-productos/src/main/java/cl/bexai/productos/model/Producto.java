@@ -24,6 +24,9 @@ public class Producto {
     @Column(nullable = false, length = 120)
     private String nombre;
 
+    @Column(length = 80)
+    private String marca = "";
+
     @Column(nullable = false, length = 60)
     private String categoria;
 
@@ -83,6 +86,14 @@ public class Producto {
 
     public void setNombre(String nombre) {
         this.nombre = nombre;
+    }
+
+    public String getMarca() {
+        return marca;
+    }
+
+    public void setMarca(String marca) {
+        this.marca = marca == null ? "" : marca.trim();
     }
 
     public String getCategoria() {

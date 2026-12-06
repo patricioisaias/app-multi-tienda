@@ -62,8 +62,8 @@ fun DeclararReposicionScreen(
     val estado by viewModel.estado.collectAsState()
     var mostrarDialogoExito by remember { mutableStateOf(false) }
 
-    LaunchedEffect(productoId) {
-        viewModel.cargarProducto(productoId)
+    LaunchedEffect(productoId, tiendaActiva) {
+        viewModel.cargarProducto(productoId, tiendaActiva)
     }
 
     Scaffold(

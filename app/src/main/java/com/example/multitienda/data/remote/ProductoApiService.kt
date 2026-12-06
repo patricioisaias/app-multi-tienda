@@ -24,6 +24,7 @@ data class ProductoRemotoDto(
     val id: Long = 0,
     val codigoBarras: String = "",
     val nombre: String = "",
+    val marca: String = "",
     val categoria: String = "General",
     val precio: Double = 0.0,
     val stock: Int = 0,

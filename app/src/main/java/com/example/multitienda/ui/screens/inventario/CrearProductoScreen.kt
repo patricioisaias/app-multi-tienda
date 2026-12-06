@@ -28,17 +28,12 @@ fun CrearProductoScreen(
     val form by viewModel.form.collectAsState()
     val estadoExterno by viewModel.estadoExterno.collectAsState()
     val categorias by viewModel.categoriasDisponibles.collectAsState()
+    val sucursales by viewModel.sucursalesDisponibles.collectAsState()
     var mostrarEscaner by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
-        viewModel.limpiarFormulario()
+        viewModel.limpiarFormulario(tienda)
         viewModel.limpiarConsultaExterna()
-    }
-
-    LaunchedEffect(categorias) {
-        if (form.categoria.isBlank() && categorias.isNotEmpty()) {
-            viewModel.onCategoriaChange(categorias.first().nombre)
-        }
     }
 
     LaunchedEffect(form.guardado) {
@@ -79,6 +74,9 @@ fun CrearProductoScreen(
             onPrecioChange = viewModel::onPrecioChange,
             onStockChange = viewModel::onStockChange,
             onStockMinimoChange = viewModel::onStockMinimoChange,
+            onMarcaChange = viewModel::onMarcaChange,
+            onSucursalChange = viewModel::onSucursalIdChange,
+            sucursalesDisponibles = sucursales,
             onImagenUrlChange = viewModel::onImagenUrlChange,
             categoriasDisponibles = categorias.map { it.nombre },
             onEscanearCodigo = { mostrarEscaner = true },

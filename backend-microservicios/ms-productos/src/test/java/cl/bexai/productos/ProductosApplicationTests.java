@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -138,5 +139,66 @@ class ProductosApplicationTests {
                         .header("X-User-Role", "Admin"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.imagenUrl", nullValue()));
+    }
+
+    @Test
+    void inventarioIndependientePorSucursalTransferenciaYAutorizacion() throws Exception {
+        Producto leche = productoRepository.findByCodigoBarras("7801234567890").orElseThrow();
+
+        // Operador bloqueado (403) al intentar modificar stock de una sucursal
+        mockMvc.perform(put("/api/inventario/sucursal/T-01/producto/" + leche.getId())
+                        .header("X-User-Role", "Operador")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"stockActual\": 99, \"stockMinimo\": 10}"))
+                .andExpect(status().isForbidden());
+
+        // Establecer stock independiente en T-01 (50 uds) y T-02 (12 uds)
+        mockMvc.perform(put("/api/inventario/sucursal/T-01/producto/" + leche.getId())
+                        .header("X-User-Role", "Admin")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"stockActual\": 50, \"stockMinimo\": 10}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sucursalId", is("T-01")))
+                .andExpect(jsonPath("$.stockActual", is(50)));
+
+        mockMvc.perform(put("/api/inventario/sucursal/T-02/producto/" + leche.getId())
+                        .header("X-User-Role", "Bodega")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"stockActual\": 12, \"stockMinimo\": 4}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.sucursalId", is("T-02")))
+                .andExpect(jsonPath("$.stockActual", is(12)))
+                .andExpect(jsonPath("$.stockMinimo", is(4)));
+
+        // Modificar T-01 a 40 uds y comprobar que T-02 sigue en 12 uds y T-03 en 6 uds
+        mockMvc.perform(put("/api/inventario/sucursal/T-01/producto/" + leche.getId())
+                        .header("X-User-Role", "Admin")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"stockActual\": 40}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.stockActual", is(40)));
+
+        mockMvc.perform(get("/api/inventario/producto/" + leche.getId()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.sucursalId=='T-01')].stockActual").value(org.hamcrest.Matchers.contains(40)))
+                .andExpect(jsonPath("$[?(@.sucursalId=='T-02')].stockActual").value(org.hamcrest.Matchers.contains(12)))
+                .andExpect(jsonPath("$[?(@.sucursalId=='T-03')].stockActual").value(org.hamcrest.Matchers.contains(6)));
+
+        // Transferir 5 uds de T-01 -> T-02 (T-01: 35, T-02: 17, T-03 intacta en 6)
+        String transferPayload = String.format(
+                "{\"productoId\":%d,\"sucursalOrigenId\":\"T-01\",\"sucursalDestinoId\":\"T-02\",\"cantidad\":5,\"motivo\":\"Reposicion interna\"}",
+                leche.getId()
+        );
+        mockMvc.perform(post("/api/inventario/transferencias")
+                        .header("X-User-Role", "Bodega")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(transferPayload))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].stockActual", is(35)))
+                .andExpect(jsonPath("$[1].stockActual", is(17)));
+
+        mockMvc.perform(get("/api/inventario/producto/" + leche.getId()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.sucursalId=='T-03')].stockActual").value(org.hamcrest.Matchers.contains(6)));
     }
 }

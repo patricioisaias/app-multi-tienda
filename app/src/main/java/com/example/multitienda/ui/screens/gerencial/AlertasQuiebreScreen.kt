@@ -25,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -39,23 +40,28 @@ import com.example.multitienda.ui.components.BexTopBar
 import com.example.multitienda.ui.components.ProductoImagenCuadrada
 import com.example.multitienda.ui.theme.BexShapes
 import com.example.multitienda.ui.theme.BexSpacing
-import com.example.multitienda.viewmodel.DashboardViewModel
+import com.example.multitienda.viewmodel.ProductoViewModel
 
 @Composable
 fun AlertasQuiebreScreen(
-    onDeclararReposicion: (Int) -> Unit,
+    sucursalActivaId: String? = null,
+    sucursalActivaNombre: String = "",
+    onDeclararReposicion: (Int, String) -> Unit,
     onVolver: () -> Unit,
-    viewModel: DashboardViewModel = viewModel()
+    viewModel: ProductoViewModel = viewModel()
 ) {
-    val productosCriticos by viewModel.productosCriticos.collectAsState()
+    val itemsCriticos by remember(sucursalActivaId) {
+        viewModel.inventarioBajoMinimo(sucursalActivaId)
+    }.collectAsState(initial = emptyList())
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             BexTopBar(
                 titulo = "Alertas de Reposición",
-                subtitulo = if (productosCriticos.isNotEmpty()) {
-                    "${productosCriticos.size} producto(s) bajo stock mínimo"
+                subtitulo = if (itemsCriticos.isNotEmpty()) {
+                    "${itemsCriticos.size} producto(s) bajo stock mínimo" +
+                        if (sucursalActivaNombre.isNotBlank()) " · $sucursalActivaNombre" else ""
                 } else {
                     "Sin alertas activas"
                 },
@@ -63,11 +69,11 @@ fun AlertasQuiebreScreen(
             )
         }
     ) { paddingValues ->
-        if (productosCriticos.isEmpty()) {
+        if (itemsCriticos.isEmpty()) {
             BexEmptyState(
                 icono = Icons.Default.CheckCircle,
                 titulo = "Sin quiebres de stock",
-                descripcion = "Todos los productos registrados cumplen con el stock mínimo de seguridad.",
+                descripcion = "Todos los productos registrados cumplen con el stock mínimo de seguridad en esta sucursal.",
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(paddingValues)
@@ -81,10 +87,15 @@ fun AlertasQuiebreScreen(
                 contentPadding = PaddingValues(vertical = BexSpacing.sm),
                 verticalArrangement = Arrangement.spacedBy(BexSpacing.sm)
             ) {
-                items(productosCriticos, key = { it.id }) { producto ->
+                items(
+                    items = itemsCriticos,
+                    key = { "${it.productoId}_${it.sucursalId}" }
+                ) { item ->
                     ItemAlertaQuiebre(
-                        producto = producto,
-                        onDeclararReposicion = { onDeclararReposicion(producto.id) }
+                        producto = item.aProductoDeSucursal(),
+                        onDeclararReposicion = {
+                            onDeclararReposicion(item.productoId, item.sucursalId)
+                        }
                     )
                 }
             }

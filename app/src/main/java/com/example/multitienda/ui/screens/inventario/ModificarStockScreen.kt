@@ -20,14 +20,21 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuAnchorType
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -45,6 +52,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.multitienda.modelo.Branch
 import com.example.multitienda.modelo.PerfilAcceso
 import com.example.multitienda.ui.components.BexBadgeType
 import com.example.multitienda.ui.components.BexCard
@@ -77,10 +85,11 @@ private val MOTIVOS_RAPIDOS_STOCK = listOf(
     "Merma / ajuste"
 )
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ModificarStockScreen(
     productoId: Int,
-    tienda: String = "",
+    sucursalId: String = Branch.ID_PUDAHUEL,
     rol: String = "Bodega",
     usuarioActual: String = "Encargado de Bodega",
     viewModel: ProductoViewModel = viewModel(),
@@ -90,20 +99,44 @@ fun ModificarStockScreen(
 ) {
     val context = LocalContext.current
     val perfil = PerfilAcceso.desdeRol(rol)
+    val branchIdNormalizado = remember(sucursalId) { Branch.resolverIdDesdeNombre(sucursalId) }
+    val nombreSucursal = remember(branchIdNormalizado) { Branch.resolverNombreDesdeId(branchIdNormalizado) }
+
     val producto by viewModel.detalle.collectAsState()
+    val sucursales by viewModel.sucursalesDisponibles.collectAsState()
     val errorViewModel by viewModel.conteoError.collectAsState()
     val guardado by viewModel.conteoGuardado.collectAsState()
 
     var modo by remember { mutableStateOf(ModoModificacionStock.STOCK_EXACTO) }
     var valorTexto by remember { mutableStateOf("") }
+    var stockMinimoTexto by remember { mutableStateOf("") }
+    var stockMinimoInicializado by remember { mutableStateOf(false) }
     var motivo by remember { mutableStateOf("") }
     var errorLocal by remember { mutableStateOf<String?>(null) }
     var errorMotivo by remember { mutableStateOf<String?>(null) }
+    var errorMinimo by remember { mutableStateOf<String?>(null) }
     var mostrarConfirmacion by remember { mutableStateOf(false) }
 
-    LaunchedEffect(productoId) {
+    // Estado del diálogo de transferencia entre sucursales
+    var mostrarDialogoTransferencia by remember { mutableStateOf(false) }
+    var sucursalDestinoId by remember { mutableStateOf("") }
+    var expandirDestino by remember { mutableStateOf(false) }
+    var cantidadTransferir by remember { mutableStateOf("") }
+    var motivoTransferencia by remember { mutableStateOf("Transferencia entre sucursales") }
+    var errorTransferencia by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(productoId, branchIdNormalizado) {
+        stockMinimoInicializado = false
         viewModel.limpiarErrorConteo()
-        viewModel.cargarDetalle(productoId)
+        viewModel.cargarDetalleEnSucursal(productoId, branchIdNormalizado)
+    }
+
+    LaunchedEffect(producto?.id, producto?.stockMinimo) {
+        val prod = producto
+        if (prod != null && !stockMinimoInicializado) {
+            stockMinimoTexto = prod.stockMinimo.toString()
+            stockMinimoInicializado = true
+        }
     }
 
     LaunchedEffect(guardado) {
@@ -119,7 +152,7 @@ fun ModificarStockScreen(
         topBar = {
             BexTopBar(
                 titulo = "Modificar Stock",
-                subtitulo = tienda.ifBlank { perfil.tituloPuesto },
+                subtitulo = nombreSucursal,
                 onVolver = onVolver
             )
         }
@@ -145,6 +178,9 @@ fun ModificarStockScreen(
         }
         val diferencia = stockCalculado?.let { it - prod.stock }
         val errorMostrar = errorLocal ?: errorViewModel
+        val sucursalesDestino = remember(sucursales, branchIdNormalizado) {
+            sucursales.filter { it.id != branchIdNormalizado }
+        }
 
         Column(
             modifier = Modifier
@@ -156,8 +192,8 @@ fun ModificarStockScreen(
             verticalArrangement = Arrangement.spacedBy(BexSpacing.lg)
         ) {
             ProductoInfoCard(
-                producto = prod,
-                tituloSeccion = "Producto seleccionado"
+                producto = prod.copy(sucursal = nombreSucursal),
+                tituloSeccion = "Producto seleccionado · $nombreSucursal"
             )
 
             BexCard {
@@ -167,7 +203,7 @@ fun ModificarStockScreen(
                 ) {
                     BexSectionHeader(
                         titulo = "Ajuste de existencias",
-                        subtitulo = "Elige si ingresar el stock final o sumar/restar unidades."
+                        subtitulo = "Modifica exclusivamente las existencias de $nombreSucursal."
                     )
 
                     Row(
@@ -203,8 +239,26 @@ fun ModificarStockScreen(
                         label = modo.labelCampo,
                         isError = errorMostrar != null,
                         errorMessage = errorMostrar,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Number,
+                            imeAction = ImeAction.Next
+                        ),
                         leadingIcon = { Icon(Icons.Default.Inventory2, contentDescription = null) }
+                    )
+
+                    CustomTextField(
+                        value = stockMinimoTexto,
+                        onValueChange = {
+                            stockMinimoTexto = it
+                            errorMinimo = null
+                        },
+                        label = "Stock mínimo en $nombreSucursal",
+                        isError = errorMinimo != null,
+                        errorMessage = errorMinimo,
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Number,
+                            imeAction = ImeAction.Next
+                        )
                     )
 
                     CustomTextField(
@@ -283,6 +337,11 @@ fun ModificarStockScreen(
                                     )
                                 }
                                 BexInfoRow(
+                                    etiqueta = "Sucursal",
+                                    valor = nombreSucursal,
+                                    valorColor = MaterialTheme.colorScheme.primary
+                                )
+                                BexInfoRow(
                                     etiqueta = "Stock actual → Nuevo stock",
                                     valor = "${prod.stock} → $stockCalculado",
                                     valorColor = if (esNegativo) {
@@ -302,6 +361,7 @@ fun ModificarStockScreen(
                 leadingIcon = { Icon(Icons.Default.Save, contentDescription = null) },
                 onClick = {
                     val num = valorTexto.trim().toIntOrNull()
+                    val minNum = stockMinimoTexto.trim().toIntOrNull()
                     val motivoLimpio = motivo.trim()
                     when {
                         num == null -> {
@@ -314,20 +374,45 @@ fun ModificarStockScreen(
                             errorLocal = "Ingrese una cantidad mayor a 0"
                         }
                         modo == ModoModificacionStock.SALIDA && num > prod.stock -> {
-                            errorLocal = "Stock insuficiente: disponible ${prod.stock}"
+                            errorLocal = "Stock insuficiente en $nombreSucursal: disponible ${prod.stock}"
+                        }
+                        minNum == null || minNum < 0 -> {
+                            errorLocal = null
+                            errorMinimo = "El stock mínimo debe ser 0 o mayor"
                         }
                         motivoLimpio.isEmpty() -> {
                             errorLocal = null
+                            errorMinimo = null
                             errorMotivo = "Indica o selecciona un motivo del ajuste para el registro"
                         }
                         else -> {
                             errorLocal = null
+                            errorMinimo = null
                             errorMotivo = null
                             mostrarConfirmacion = true
                         }
                     }
                 }
             )
+
+            if (sucursalesDestino.isNotEmpty() && prod.stock > 0) {
+                OutlinedButton(
+                    onClick = {
+                        sucursalDestinoId = sucursalesDestino.first().id
+                        cantidadTransferir = ""
+                        errorTransferencia = null
+                        mostrarDialogoTransferencia = true
+                    },
+                    shape = BexShapes.medium,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                ) {
+                    Icon(Icons.Default.SwapHoriz, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Transferir a otra sucursal")
+                }
+            }
 
             OutlinedButton(
                 onClick = onVolver,
@@ -358,6 +443,7 @@ fun ModificarStockScreen(
 
         if (mostrarConfirmacion && stockCalculado != null && diferencia != null) {
             val signo = if (diferencia >= 0) "+" else ""
+            val minFinal = stockMinimoTexto.trim().toIntOrNull() ?: prod.stockMinimo
             AlertDialog(
                 onDismissRequest = { mostrarConfirmacion = false },
                 title = { Text("Confirmar modificación de stock") },
@@ -374,8 +460,10 @@ fun ModificarStockScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         HorizontalDivider()
+                        BexInfoRow("Sucursal", nombreSucursal, MaterialTheme.colorScheme.primary)
                         BexInfoRow("Stock anterior", "${prod.stock} uds")
                         BexInfoRow("Stock nuevo", "$stockCalculado uds", MaterialTheme.colorScheme.primary)
+                        BexInfoRow("Stock mínimo", "$minFinal uds")
                         BexInfoRow("Diferencia", "$signo$diferencia uds")
                         BexInfoRow("Responsable", usuarioActual.ifBlank { perfil.tituloPuesto })
                         BexInfoRow("Motivo", motivo.trim())
@@ -390,8 +478,10 @@ fun ModificarStockScreen(
                                 nuevoStock = stockCalculado,
                                 tipoMovimiento = modo.tipoMovimiento,
                                 motivo = motivo,
-                                tienda = tienda,
-                                usuario = usuarioActual
+                                tienda = nombreSucursal,
+                                usuario = usuarioActual,
+                                sucursalId = branchIdNormalizado,
+                                nuevoStockMinimo = minFinal
                             )
                         }
                     ) {
@@ -400,6 +490,117 @@ fun ModificarStockScreen(
                 },
                 dismissButton = {
                     OutlinedButton(onClick = { mostrarConfirmacion = false }) {
+                        Text("Cancelar")
+                    }
+                }
+            )
+        }
+
+        if (mostrarDialogoTransferencia) {
+            val destinoNombre = sucursalesDestino.firstOrNull { it.id == sucursalDestinoId }?.nombre
+                ?: Branch.resolverNombreDesdeId(sucursalDestinoId)
+            AlertDialog(
+                onDismissRequest = { mostrarDialogoTransferencia = false },
+                title = { Text("Transferir entre sucursales") },
+                text = {
+                    Column(
+                        modifier = Modifier
+                            .verticalScroll(rememberScrollState())
+                            .imePadding(),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = "${prod.nombre} · Disponible en $nombreSucursal: ${prod.stock} uds",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+
+                        ExposedDropdownMenuBox(
+                            expanded = expandirDestino,
+                            onExpandedChange = { expandirDestino = !expandirDestino }
+                        ) {
+                            OutlinedTextField(
+                                value = destinoNombre,
+                                onValueChange = {},
+                                readOnly = true,
+                                label = { Text("Sucursal destino") },
+                                trailingIcon = {
+                                    ExposedDropdownMenuDefaults.TrailingIcon(expanded = expandirDestino)
+                                },
+                                shape = BexShapes.small,
+                                modifier = Modifier
+                                    .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
+                                    .fillMaxWidth()
+                            )
+                            ExposedDropdownMenu(
+                                expanded = expandirDestino,
+                                onDismissRequest = { expandirDestino = false }
+                            ) {
+                                sucursalesDestino.forEach { suc ->
+                                    DropdownMenuItem(
+                                        text = { Text(suc.nombre) },
+                                        onClick = {
+                                            sucursalDestinoId = suc.id
+                                            expandirDestino = false
+                                        }
+                                    )
+                                }
+                            }
+                        }
+
+                        CustomTextField(
+                            value = cantidadTransferir,
+                            onValueChange = {
+                                cantidadTransferir = it
+                                errorTransferencia = null
+                            },
+                            label = "Cantidad a transferir",
+                            isError = errorTransferencia != null,
+                            errorMessage = errorTransferencia,
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Number,
+                                imeAction = ImeAction.Next
+                            )
+                        )
+
+                        CustomTextField(
+                            value = motivoTransferencia,
+                            onValueChange = { motivoTransferencia = it },
+                            label = "Motivo de transferencia",
+                            imeAction = ImeAction.Done
+                        )
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            val cant = cantidadTransferir.trim().toIntOrNull()
+                            when {
+                                cant == null || cant <= 0 -> {
+                                    errorTransferencia = "Ingrese una cantidad mayor a 0"
+                                }
+                                cant > prod.stock -> {
+                                    errorTransferencia = "Supera el stock disponible (${prod.stock} uds)"
+                                }
+                                else -> {
+                                    mostrarDialogoTransferencia = false
+                                    viewModel.transferirStockEntreSucursales(
+                                        productoId = prod.id,
+                                        sucursalOrigenId = branchIdNormalizado,
+                                        sucursalDestinoId = sucursalDestinoId,
+                                        cantidad = cant,
+                                        motivo = motivoTransferencia,
+                                        usuario = usuarioActual
+                                    )
+                                }
+                            }
+                        }
+                    ) {
+                        Text("Transferir")
+                    }
+                },
+                dismissButton = {
+                    OutlinedButton(onClick = { mostrarDialogoTransferencia = false }) {
                         Text("Cancelar")
                     }
                 }

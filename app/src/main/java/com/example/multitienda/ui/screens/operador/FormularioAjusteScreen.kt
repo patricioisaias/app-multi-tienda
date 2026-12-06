@@ -81,9 +81,9 @@ fun FormularioAjusteScreen(
 
     val tipos = listOf("Entrada", "Salida", "Ajuste / Conteo")
 
-    // Consultar ficha del producto en Room cada vez que cambia el código ingresado o escaneado
-    LaunchedEffect(codigo) {
-        viewModel.buscarProductoPorCodigo(codigo)
+    // Consultar ficha del producto en la sucursal activa cada vez que cambia el código
+    LaunchedEffect(codigo, tienda) {
+        viewModel.buscarProductoPorCodigo(codigo, tienda)
     }
 
     LaunchedEffect(estado.confirmado) {

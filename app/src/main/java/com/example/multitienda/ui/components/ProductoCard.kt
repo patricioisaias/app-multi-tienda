@@ -37,6 +37,7 @@ fun ProductoCard(
     producto: Producto,
     onClick: () -> Unit = {},
     accionHint: String? = null,
+    mostrarSucursal: Boolean = false,
     onVerDetalle: (() -> Unit)? = null
 ) {
     val bajoStock = producto.stock < producto.stockMinimo
@@ -89,7 +90,15 @@ fun ProductoCard(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = "${producto.categoria} · ${CurrencyExchangeProvider.formatearClp(producto.precio)}",
+                    text = buildString {
+                        if (producto.marca.isNotBlank()) {
+                            append(producto.marca)
+                            append(" · ")
+                        }
+                        append(producto.categoria)
+                        append(" · ")
+                        append(CurrencyExchangeProvider.formatearClp(producto.precio))
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -100,6 +109,16 @@ fun ProductoCard(
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f)
                 )
+                if (mostrarSucursal && producto.sucursal.isNotBlank()) {
+                    Text(
+                        text = producto.sucursal,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
                 if (!accionHint.isNullOrBlank()) {
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(

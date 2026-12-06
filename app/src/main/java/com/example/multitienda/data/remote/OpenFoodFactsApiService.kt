@@ -11,9 +11,18 @@ import retrofit2.http.Query
  * DTOs y cliente Retrofit para la API pública y gratuita Open Food Facts v2.
  *
  * Endpoint: GET https://world.openfoodfacts.org/api/v2/product/{barcode}.json
- * No requiere API Key ni autenticación. Permite consultar fichas reales de
- * productos de consumo masivo a partir de su código de barras EAN-13 / UPC.
+ * No requiere API Key ni autenticación. Permite recuperar nombre, marca, código
+ * de barras y fotografía frontal (`image_front_url` / `selected_images`).
  */
+data class OpenFoodFactsSelectedImageVariantDto(
+    val display: Map<String, String>? = null,
+    val small: Map<String, String>? = null
+)
+
+data class OpenFoodFactsSelectedImagesDto(
+    val front: OpenFoodFactsSelectedImageVariantDto? = null
+)
+
 data class OpenFoodFactsProductDto(
     val code: String? = null,
     @SerializedName("product_name")
@@ -22,7 +31,13 @@ data class OpenFoodFactsProductDto(
     val productNameEs: String? = null,
     val brands: String? = null,
     val categories: String? = null,
-    val quantity: String? = null
+    val quantity: String? = null,
+    @SerializedName("image_front_url")
+    val imageFrontUrl: String? = null,
+    @SerializedName("image_front_small_url")
+    val imageFrontSmallUrl: String? = null,
+    @SerializedName("selected_images")
+    val selectedImages: OpenFoodFactsSelectedImagesDto? = null
 )
 
 data class OpenFoodFactsResponseDto(
@@ -34,10 +49,11 @@ data class OpenFoodFactsResponseDto(
 )
 
 interface OpenFoodFactsApiService {
-    @Headers("User-Agent: MultiTiendaBexAI-Android/1.0 (DSY1105-DuocUC)")
+    @Headers("User-Agent: BexAI-MultiTienda-Android/1.0 (contacto@bexai.cl; DSY1105-DuocUC)")
     @GET("api/v2/product/{barcode}.json")
     suspend fun consultarProductoPorCodigo(
         @Path("barcode") codigoBarras: String,
-        @Query("fields") fields: String = "code,product_name,product_name_es,brands,categories,quantity"
+        @Query("fields") fields: String =
+            "code,product_name,product_name_es,brands,categories,quantity,image_front_url,image_front_small_url,selected_images"
     ): Response<OpenFoodFactsResponseDto>
 }

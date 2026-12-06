@@ -4,11 +4,13 @@ import cl.bexai.productos.model.Categoria;
 import cl.bexai.productos.model.Producto;
 import cl.bexai.productos.repository.CategoriaRepository;
 import cl.bexai.productos.repository.ProductoRepository;
+import cl.bexai.productos.service.BranchInventoryService;
 import java.util.List;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
+import org.springframework.core.annotation.Order;
 
 /**
  * Semilla controlada de categorías y 21 productos de prueba distribuidos en 4 sucursales.
@@ -24,9 +26,11 @@ public class DataSeeder {
     private static final String SUR = "Bodega Logística Sur";
 
     @Bean
+    @Order(1)
     CommandLineRunner sembrarProductosYCategorias(
             ProductoRepository productoRepository,
-            CategoriaRepository categoriaRepository
+            CategoriaRepository categoriaRepository,
+            BranchInventoryService branchInventoryService
     ) {
         return args -> {
             List<Categoria> categoriasBase = List.of(
@@ -77,6 +81,22 @@ public class DataSeeder {
                     productoRepository.save(prod);
                 }
             }
+
+            // Reconciliar existencias iniciales en su sucursal original
+            branchInventoryService.asegurarSucursalesYReconciliar();
+
+            // Demostración controlada multisucursal (mismos productos con stock distinto por sucursal)
+            productoRepository.findByCodigoBarras("7801234567890").ifPresent(p -> {
+                if (branchInventoryService.listarPorProducto(p.getId()).size() == 1) {
+                    branchInventoryService.actualizarStockEnSucursal(BranchInventoryService.ID_SANTIAGO, p.getId(), 14, 10);
+                    branchInventoryService.actualizarStockEnSucursal(BranchInventoryService.ID_PROVIDENCIA, p.getId(), 6, 8);
+                }
+            });
+            productoRepository.findByCodigoBarras("7809876543210").ifPresent(p -> {
+                if (branchInventoryService.listarPorProducto(p.getId()).size() == 1) {
+                    branchInventoryService.actualizarStockEnSucursal(BranchInventoryService.ID_PUDAHUEL, p.getId(), 30, 10);
+                }
+            });
         };
     }
 }

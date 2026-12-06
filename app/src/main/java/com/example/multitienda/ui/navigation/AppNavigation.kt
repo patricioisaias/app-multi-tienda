@@ -23,6 +23,7 @@ import androidx.navigation.navArgument
 import com.example.multitienda.data.local.AppDatabase
 import com.example.multitienda.data.remote.RetrofitClient
 import com.example.multitienda.data.repository.TiendaRepository
+import com.example.multitienda.modelo.Branch
 import com.example.multitienda.modelo.PerfilAcceso
 import com.example.multitienda.util.BexFeedbackBus
 import com.example.multitienda.ui.screens.admin.AdminCategoriasScreen
@@ -104,10 +105,10 @@ fun AppNavigation() {
         // 2. Login (el registro de usuarios es exclusivo del rol Admin)
         composable(AppRoutes.LOGIN) {
             LoginScreen(
-                onLoginSuccess = { nombre, puesto, _ ->
+                onLoginSuccess = { nombre, puesto, rol ->
                     usuarioActual = nombre
-                    rolActual = puesto
-                    val perfil = PerfilAcceso.desdeRol(puesto)
+                    rolActual = rol.ifBlank { puesto }
+                    val perfil = PerfilAcceso.desdeRol(rolActual)
                     tiendaActual = if (perfil.operaEnRedGlobal()) {
                         "Red Comercial Multi-Tienda"
                     } else {
@@ -337,12 +338,12 @@ fun AppNavigation() {
             )
         }
 
-        // --- Catálogo y Persistencia Room ---
+        // --- Catálogo y Persistencia Room (lambdas reactivas para evitar estado congelado en NavGraph) ---
         inventarioNavGraph(
             navController = navController,
-            tienda = tiendaActual,
-            rol = rolActual,
-            usuario = usuarioActual
+            obtenerTienda = { tiendaActual },
+            obtenerRol = { rolActual },
+            obtenerUsuario = { usuarioActual }
         )
 
         // --- Gestión de Usuarios (Exclusivo Admin) ---
@@ -370,6 +371,8 @@ fun AppNavigation() {
         composable(AppRoutes.SOLICITUDES_BODEGA) {
             SolicitudesBodegaScreen(
                 usuarioActual = usuarioActual,
+                sucursalActivaId = Branch.resolverIdDesdeNombre(tiendaActual),
+                sucursalActivaNombre = tiendaActual,
                 onVolver = {
                     navController.popBackStack()
                 }
@@ -405,12 +408,13 @@ fun AppNavigation() {
             ResultadoScannerScreen(
                 codigo = codigo,
                 rol = rolActual,
+                tiendaActiva = tiendaActual,
                 onAjustarStock = { cod ->
                     val codEncoded = Uri.encode(cod)
                     navController.navigate("ajuste/$codEncoded")
                 },
-                onModificarStockDirecto = { idProducto ->
-                    navController.navigate(InventarioRoutes.modificarStock(idProducto))
+                onModificarStockDirecto = { idProducto, sucursalId ->
+                    navController.navigate(InventarioRoutes.modificarStock(idProducto, sucursalId))
                 },
                 onEscanearOtro = {
                     navController.navigate("scanner") {
@@ -459,13 +463,16 @@ fun AppNavigation() {
             )
         }
 
-        // Alertas de Quiebre de Stock (Operador solicita reposición; Bodega/Admin modifica directo)
+        // Alertas de Quiebre de Stock (por sucursal activa; Operador solicita reposición, Bodega/Admin modifica directo)
         composable("alertas") {
             val perfil = PerfilAcceso.desdeRol(rolActual)
+            val sucursalActivaId = if (perfil.operaEnRedGlobal()) null else Branch.resolverIdDesdeNombre(tiendaActual)
             AlertasQuiebreScreen(
-                onDeclararReposicion = { id ->
+                sucursalActivaId = sucursalActivaId,
+                sucursalActivaNombre = tiendaActual,
+                onDeclararReposicion = { id, branchId ->
                     if (perfil.puedeModificarStockDirecto()) {
-                        navController.navigate(InventarioRoutes.modificarStock(id))
+                        navController.navigate(InventarioRoutes.modificarStock(id, branchId))
                     } else {
                         navController.navigate("reposicion/$id")
                     }
@@ -484,8 +491,9 @@ fun AppNavigation() {
             val prodId = backStackEntry.arguments?.getInt("id") ?: 0
             val perfil = PerfilAcceso.desdeRol(rolActual)
             if (!perfil.puedeSolicitarMovimientos()) {
+                val sucursalId = Branch.resolverIdDesdeNombre(tiendaActual)
                 LaunchedEffect(Unit) {
-                    navController.navigate(InventarioRoutes.modificarStock(prodId)) {
+                    navController.navigate(InventarioRoutes.modificarStock(prodId, sucursalId)) {
                         popUpTo("reposicion/{id}") { inclusive = true }
                     }
                 }
@@ -519,11 +527,15 @@ fun AppNavigation() {
             )
         }
 
-        // Control de Diferencias de Inventario y Bajo Stock Mínimo (Encargado de Bodega)
+        // Control de Diferencias de Inventario y Bajo Stock Mínimo (por sucursal activa)
         composable(AppRoutes.DIFERENCIAS_STOCK) {
+            val perfil = PerfilAcceso.desdeRol(rolActual)
+            val sucursalActivaId = if (perfil.operaEnRedGlobal()) null else Branch.resolverIdDesdeNombre(tiendaActual)
             DiferenciasStockScreen(
-                onRectificar = { id ->
-                    navController.navigate(InventarioRoutes.modificarStock(id))
+                sucursalActivaId = sucursalActivaId,
+                sucursalActivaNombre = tiendaActual,
+                onRectificar = { id, branchId ->
+                    navController.navigate(InventarioRoutes.modificarStock(id, branchId))
                 },
                 onVolver = {
                     navController.popBackStack()

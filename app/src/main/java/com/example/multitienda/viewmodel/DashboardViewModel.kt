@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.multitienda.data.local.AppDatabase
 import com.example.multitienda.data.remote.CurrencyExchangeProvider
 import com.example.multitienda.data.remote.IndicadorDolarUiState
+import com.example.multitienda.data.repository.InventarioSucursalRepository
 import com.example.multitienda.data.repository.MovimientoRepository
 import com.example.multitienda.data.repository.ProductoRepository
 import com.example.multitienda.modelo.Movimiento
@@ -114,14 +115,26 @@ class DashboardViewModel @JvmOverloads constructor(
     private val cargarDolar: suspend (Boolean) -> Unit = { forzar ->
         CurrencyExchangeProvider.cargarDolar(forzar = forzar)
     },
-    private val movimientoRepository: MovimientoRepository? = null
+    private val movimientoRepository: MovimientoRepository? = null,
+    private val inventarioSucursalRepository: InventarioSucursalRepository? = null
 ) : AndroidViewModel(application) {
+
+    private fun tieneBaseLocalReal(): Boolean =
+        runCatching { !getApplication<Application>().getDatabasePath("base_productos")?.absolutePath.isNullOrBlank() }
+            .getOrDefault(false)
 
     private val movRepoReal: MovimientoRepository? by lazy {
         movimientoRepository ?: runCatching {
-            val dbPath = application.getDatabasePath("multitienda_db")?.absolutePath
-            if (dbPath.isNullOrBlank()) return@runCatching null
+            if (!tieneBaseLocalReal()) return@runCatching null
             MovimientoRepository(AppDatabase.getDatabase(application).movimientoDAO())
+        }.getOrNull()
+    }
+
+    private val inventarioRepoReal: InventarioSucursalRepository? by lazy {
+        inventarioSucursalRepository ?: runCatching {
+            if (!tieneBaseLocalReal()) return@runCatching null
+            val db = AppDatabase.getDatabase(application)
+            InventarioSucursalRepository(db.branchDAO(), db.branchInventoryDAO(), db.productoDAO())
         }.getOrNull()
     }
 
@@ -131,11 +144,28 @@ class DashboardViewModel @JvmOverloads constructor(
     init {
         viewModelScope.launch {
             productoRepository.sembrarSiVacio()
+            runCatching { inventarioRepoReal?.inicializarYReconciliar() }
             productoRepository.sincronizarDesdeServidor()
+            runCatching { inventarioRepoReal?.sincronizarDesdeServidor() }
         }
     }
 
-    val metricas: StateFlow<MetricasDashboard> = productoRepository.productos.map { lista ->
+    /**
+     * Fuente consolidada multisucursal: usa los registros independientes de `branch_inventory`
+     * (unidos con `productos` y `branches`) para que cada sucursal mantenga su desglose exacto.
+     */
+    private val inventarioConsolidadoFlow = combine(
+        inventarioRepoReal?.inventarioGlobal ?: flowOf(emptyList()),
+        productoRepository.productos
+    ) { invSucursales, productosLegacy ->
+        if (invSucursales.isNotEmpty()) {
+            invSucursales.map { it.aProductoDeSucursal() }
+        } else {
+            productosLegacy
+        }
+    }
+
+    val metricas: StateFlow<MetricasDashboard> = inventarioConsolidadoFlow.map { lista ->
         calcularMetricas(lista)
     }.stateIn(
         viewModelScope,
@@ -143,14 +173,16 @@ class DashboardViewModel @JvmOverloads constructor(
         MetricasDashboard()
     )
 
-    val productosCriticos: StateFlow<List<Producto>> = productoRepository.productosBajoStock().stateIn(
+    val productosCriticos: StateFlow<List<Producto>> = inventarioConsolidadoFlow.map { lista ->
+        lista.filter { it.stock < it.stockMinimo }
+    }.stateIn(
         viewModelScope,
         SharingStarted.WhileSubscribed(5000),
         emptyList()
     )
 
     val biState: StateFlow<DashboardBiState> = combine(
-        productoRepository.productos,
+        inventarioConsolidadoFlow,
         movRepoReal?.movimientos ?: flowOf(emptyList()),
         _filtro
     ) { productos, movimientos, filtroActual ->
@@ -254,13 +286,17 @@ class DashboardViewModel @JvmOverloads constructor(
                 enPeriodo && coincideSucursal && coincideCategoria
             }
 
-            val totalSkus = productosFiltrados.size
+            val totalRegistros = productosFiltrados.size
+            val totalSkus = productosFiltrados
+                .map { it.codigoBarras.ifBlank { it.id.toString() } }
+                .distinct()
+                .size
             val totalUnidades = productosFiltrados.sumOf { it.stock }
             val valorTotal = productosFiltrados.sumOf { it.precio * it.stock }
             val bajoMinimo = productosFiltrados.count { it.stock < it.stockMinimo }
             val sinStock = productosFiltrados.count { it.stock == 0 }
-            val disponibilidadGlobal = if (totalSkus > 0) {
-                ((totalSkus - bajoMinimo).toFloat() / totalSkus.toFloat()) * 100f
+            val disponibilidadGlobal = if (totalRegistros > 0) {
+                ((totalRegistros - bajoMinimo).toFloat() / totalRegistros.toFloat()) * 100f
             } else 0f
 
             val pendientes = movimientosFiltrados.count { it.estado == Movimiento.ESTADO_PENDIENTE }

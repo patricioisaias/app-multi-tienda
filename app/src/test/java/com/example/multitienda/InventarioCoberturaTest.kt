@@ -3,6 +3,8 @@ package com.example.multitienda
 import android.app.Application
 import android.content.Context
 import android.content.SharedPreferences
+import com.example.multitienda.data.local.BranchDAO
+import com.example.multitienda.data.local.BranchInventoryDAO
 import com.example.multitienda.data.local.CategoriaDAO
 import com.example.multitienda.data.local.MovimientoDAO
 import com.example.multitienda.data.local.ProductoDAO
@@ -18,12 +20,15 @@ import com.example.multitienda.data.remote.MovimientoRequestDto
 import com.example.multitienda.data.remote.OpenFoodFactsApiService
 import com.example.multitienda.data.remote.OpenFoodFactsProductDto
 import com.example.multitienda.data.remote.OpenFoodFactsResponseDto
+import com.example.multitienda.data.remote.OpenFoodFactsSelectedImageVariantDto
+import com.example.multitienda.data.remote.OpenFoodFactsSelectedImagesDto
 import com.example.multitienda.data.remote.ProductoApiService
 import com.example.multitienda.data.remote.ProductoRemotoDto
 import com.example.multitienda.data.remote.TiendaRemotaDto
 import com.example.multitienda.data.remote.UsuarioApiService
 import com.example.multitienda.data.remote.UsuarioRemotoDto
 import com.example.multitienda.data.repository.CategoriaRepository
+import com.example.multitienda.data.repository.InventarioSucursalRepository
 import com.example.multitienda.data.repository.MovimientoRepository
 import com.example.multitienda.data.repository.ProductoExternoRepository
 import com.example.multitienda.data.repository.ProductoRepository
@@ -32,6 +37,8 @@ import com.example.multitienda.data.repository.ResultadoCategoria
 import com.example.multitienda.data.repository.ResultadoProductoExterno
 import com.example.multitienda.data.repository.TiendaRepository
 import com.example.multitienda.data.repository.UsuarioRepository
+import com.example.multitienda.modelo.Branch
+import com.example.multitienda.modelo.BranchInventory
 import com.example.multitienda.modelo.Categoria
 import com.example.multitienda.modelo.Movimiento
 import com.example.multitienda.modelo.Producto
@@ -115,6 +122,7 @@ class InventarioCoberturaTest {
         escenario36_productoRepository_sembrarYErroresDeSincronizacion()
         escenario44_ajusteYProducto_consultaFichaYModificaStockDirecto()
         escenario46_categorias_crudYReasignacionSegura()
+        escenario48_inventarioMultisucursalYOpenFoodFactsRegistro()
     }
 
     @Test
@@ -198,13 +206,14 @@ class InventarioCoberturaTest {
 
         viewModel.onCodigoBarrasChange("7801234567890")
         viewModel.onNombreChange("Leche Duplicada")
+        viewModel.onCategoriaChange("Lácteos")
         viewModel.onPrecioChange("1500")
         viewModel.onStockChange("20")
         viewModel.onStockMinimoChange("5")
         viewModel.guardar()
         advanceUntilIdle()
 
-        assertEquals("Ya existe un producto con este código", viewModel.form.value.errorCodigoBarras)
+        assertTrue(viewModel.form.value.errorCodigoBarras.orEmpty().contains("Ya existe un producto con este código"))
         assertFalse(viewModel.form.value.guardado)
         coVerify(exactly = 0) { prodRepo.insertar(any()) }
     }
@@ -265,7 +274,9 @@ class InventarioCoberturaTest {
         viewModel.registrar("780111", "Salida", 20, "Venta mayorista", "Bodega Pudahuel")
         advanceUntilIdle()
 
-        assertEquals("Stock insuficiente: disponible 5", viewModel.estado.value.error)
+        val errorTexto = viewModel.estado.value.error.orEmpty()
+        assertTrue(errorTexto.contains("Stock insuficiente"))
+        assertTrue(errorTexto.contains("disponible 5"))
         assertFalse(viewModel.estado.value.confirmado)
         coVerify(exactly = 0) { prodRepo.actualizarStock(any(), any()) }
     }
@@ -1652,6 +1663,146 @@ class InventarioCoberturaTest {
         )
         assertEquals(2, filtradoSuc.totalProductos)
         assertEquals(1, filtradoSuc.movimientosPeriodo)
+    }
+
+    private suspend fun TestScope.escenario48_inventarioMultisucursalYOpenFoodFactsRegistro() {
+        // 1) Inventario independiente por sucursal: mismo producto con stock diferente en T-01 y T-02
+        val registros = mutableMapOf<Pair<Int, String>, BranchInventory>(
+            (1 to Branch.ID_PUDAHUEL) to BranchInventory(1, 1, Branch.ID_PUDAHUEL, stockActual = 30, stockMinimo = 10),
+            (1 to Branch.ID_SANTIAGO_CENTRO) to BranchInventory(2, 1, Branch.ID_SANTIAGO_CENTRO, stockActual = 8, stockMinimo = 5)
+        )
+        val branchDao = mockk<BranchDAO>(relaxed = true)
+        val invDao = mockk<BranchInventoryDAO>(relaxed = true)
+        val prodDao = mockk<ProductoDAO>(relaxed = true)
+
+        coEvery { invDao.obtenerRegistro(any(), any()) } answers {
+            registros[firstArg<Int>() to secondArg<String>()]
+        }
+        coEvery { invDao.actualizarStockYMinimo(any(), any(), any(), any(), any()) } answers {
+            val key = firstArg<Int>() to secondArg<String>()
+            val prev = registros[key]
+            if (prev != null) {
+                registros[key] = prev.copy(stockActual = arg(2), stockMinimo = arg(3))
+                1
+            } else 0
+        }
+        coEvery { invDao.actualizarStock(any(), any(), any(), any()) } answers {
+            val key = firstArg<Int>() to secondArg<String>()
+            val prev = registros[key]
+            if (prev != null) {
+                registros[key] = prev.copy(stockActual = arg(2))
+                1
+            } else 0
+        }
+        coEvery { invDao.guardarOActualizar(any()) } answers {
+            val item = firstArg<BranchInventory>()
+            registros[item.productoId to item.sucursalId] = item
+            item.id.toLong().coerceAtLeast(10L)
+        }
+
+        val invRepo = InventarioSucursalRepository(branchDao, invDao, prodDao, inventarioApi = null, productoApi = null)
+
+        // Modificar stock en T-01 (30 -> 18) NO altera T-02 (sigue en 8)
+        invRepo.guardarStockEnSucursal(1, Branch.ID_PUDAHUEL, nuevoStock = 18, nuevoStockMinimo = 10)
+        assertEquals(18, registros[1 to Branch.ID_PUDAHUEL]?.stockActual)
+        assertEquals(8, registros[1 to Branch.ID_SANTIAGO_CENTRO]?.stockActual)
+
+        // Transferir 5 uds de T-01 -> T-02 (T-01: 13, T-02: 13)
+        val resTransf = invRepo.transferirStock(1, Branch.ID_PUDAHUEL, Branch.ID_SANTIAGO_CENTRO, 5, "Reposición")
+        assertTrue(resTransf.exito)
+        assertEquals(13, registros[1 to Branch.ID_PUDAHUEL]?.stockActual)
+        assertEquals(13, registros[1 to Branch.ID_SANTIAGO_CENTRO]?.stockActual)
+
+        // 2) Open Food Facts: producto encontrado con imagen frontal + categoría manual (NO sobrescribe categoría)
+        val apiOff = mockk<OpenFoodFactsApiService>()
+        coEvery { apiOff.consultarProductoPorCodigo("7801610009999", any()) } returns Response.success(
+            OpenFoodFactsResponseDto(
+                code = "7801610009999",
+                status = 1,
+                product = OpenFoodFactsProductDto(
+                    code = "7801610009999",
+                    productNameEs = "Yogurt Griego",
+                    brands = "Soprole",
+                    categories = "es:Lácteos",
+                    quantity = "150 g",
+                    selectedImages = OpenFoodFactsSelectedImagesDto(
+                        front = OpenFoodFactsSelectedImageVariantDto(
+                            display = mapOf("es" to "https://images.openfoodfacts.org/yogurt.jpg")
+                        )
+                    )
+                )
+            )
+        )
+        coEvery { apiOff.consultarProductoPorCodigo("7800000001111", any()) } returns Response.success(
+            OpenFoodFactsResponseDto(
+                code = "7800000001111",
+                status = 1,
+                product = OpenFoodFactsProductDto(
+                    code = "7800000001111",
+                    productName = "Pan Sin Foto",
+                    brands = ""
+                )
+            )
+        )
+        coEvery { apiOff.consultarProductoPorCodigo("7804290000000", any()) } returns Response.error(
+            429,
+            "{}".toResponseBody("application/json".toMediaType())
+        )
+        val offRepo = ProductoExternoRepository(
+            apiProvider = { apiOff },
+            ioDispatcher = UnconfinedTestDispatcher(testScheduler)
+        )
+
+        val app = mockk<Application>(relaxed = true)
+        val prodRepo = mockk<ProductoRepository>(relaxed = true)
+        val movRepo = mockk<MovimientoRepository>(relaxed = true)
+        every { prodRepo.productos } returns flowOf(emptyList())
+        every { prodRepo.productosBajoStock() } returns flowOf(emptyList())
+        coEvery { prodRepo.obtenerPorCodigo("7801610009999") } returns null
+        coEvery { prodRepo.obtenerPorCodigo("7800000001111") } returns null
+        coEvery { prodRepo.obtenerPorCodigo("7801234567890") } returns Producto(
+            id = 5,
+            codigoBarras = "7801234567890",
+            nombre = "Leche Existente"
+        )
+
+        val prodVm = ProductoViewModel(app, prodRepo, movRepo, offRepo)
+        prodVm.consultarProductoExterno("7801610009999")
+        advanceUntilIdle()
+        assertEquals("Yogurt Griego 150 g", prodVm.form.value.nombre)
+        assertEquals("Soprole", prodVm.form.value.marca)
+        assertEquals("https://images.openfoodfacts.org/yogurt.jpg", prodVm.form.value.imagenUrl)
+        // Categoría permanece vacía (selección manual obligatoria desde categorías BexAi)
+        assertEquals("", prodVm.form.value.categoria)
+
+        // Producto sin fotografía -> imagenUrl nula
+        prodVm.limpiarFormulario()
+        prodVm.consultarProductoExterno("7800000001111")
+        advanceUntilIdle()
+        assertEquals("Pan Sin Foto", prodVm.form.value.nombre)
+        assertNull(prodVm.form.value.imagenUrl)
+
+        // Prevención de duplicados: si el código ya existe localmente, no sobrescribe ni consulta API
+        prodVm.consultarProductoExterno("7801234567890")
+        advanceUntilIdle()
+        assertTrue(prodVm.estadoExterno.value is ResultadoProductoExterno.DuplicadoLocal)
+        assertTrue(prodVm.form.value.errorCodigoBarras.orEmpty().contains("Leche Existente"))
+
+        // Error 429 rate-limit manejado explícitamente
+        val res429 = offRepo.consultarPorCodigo("7804290000000")
+        assertTrue(res429 is ResultadoProductoExterno.Error)
+
+        // 3) Dashboard consolidado multisucursal: mismo SKU en 2 sucursales -> 1 SKU único + desglose de 2 sucursales
+        val invMultisucursal = listOf(
+            Producto(id = 1, codigoBarras = "7801234567890", nombre = "Leche 1L", categoria = "Lácteos", precio = 1000.0, stock = 20, stockMinimo = 10, sucursal = Branch.NOMBRE_PUDAHUEL),
+            Producto(id = 1, codigoBarras = "7801234567890", nombre = "Leche 1L", categoria = "Lácteos", precio = 1000.0, stock = 4, stockMinimo = 8, sucursal = Branch.NOMBRE_SANTIAGO_CENTRO)
+        )
+        val biConsolidado = DashboardViewModel.calcularEstadoBi(invMultisucursal, emptyList(), FiltroDashboardBi())
+        assertEquals(1, biConsolidado.totalProductos)
+        assertEquals(24, biConsolidado.totalUnidades)
+        assertEquals(24000.0, biConsolidado.valorTotalInventarioClp, 0.01)
+        assertEquals(2, biConsolidado.resumenPorSucursal.size)
+        assertEquals(1, biConsolidado.productosBajoMinimo)
     }
 
     // =========================================================================

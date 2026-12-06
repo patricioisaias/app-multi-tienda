@@ -28,6 +28,7 @@ fun EditarProductoScreen(
 ) {
     val form by viewModel.form.collectAsState()
     val categorias by viewModel.categoriasDisponibles.collectAsState()
+    val sucursales by viewModel.sucursalesDisponibles.collectAsState()
     var mostrarEscaner by remember { mutableStateOf(false) }
 
     LaunchedEffect(productoId) {
@@ -71,6 +72,9 @@ fun EditarProductoScreen(
             onPrecioChange = viewModel::onPrecioChange,
             onStockChange = viewModel::onStockChange,
             onStockMinimoChange = viewModel::onStockMinimoChange,
+            onMarcaChange = viewModel::onMarcaChange,
+            onSucursalChange = viewModel::onSucursalIdChange,
+            sucursalesDisponibles = sucursales,
             onImagenUrlChange = viewModel::onImagenUrlChange,
             categoriasDisponibles = categorias.map { it.nombre },
             onEscanearCodigo = { mostrarEscaner = true },

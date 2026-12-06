@@ -13,6 +13,7 @@ data class Movimiento(
     val stockAnterior: Int = 0,
     val stockNuevo: Int = 0,
     val motivo: String = "",
+    val sucursalId: String = "",
     val tienda: String = "",
     val fechaMillis: Long = System.currentTimeMillis(),
     val estado: String = ESTADO_ACREDITADO,

@@ -37,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.multitienda.modelo.Branch
 import com.example.multitienda.modelo.Movimiento
 import com.example.multitienda.modelo.Producto
 import com.example.multitienda.ui.components.BexBadgeType
@@ -65,22 +66,30 @@ private enum class VistaControlStock(val etiqueta: String) {
  */
 @Composable
 fun DiferenciasStockScreen(
-    onRectificar: (Int) -> Unit,
+    sucursalActivaId: String? = null,
+    sucursalActivaNombre: String = "",
+    onRectificar: (Int, String) -> Unit,
     onIrAlertasReposicion: (() -> Unit)? = null,
     onVolver: () -> Unit,
     productoViewModel: ProductoViewModel = viewModel(),
     historialViewModel: HistorialViewModel = viewModel()
 ) {
-    val productosBajoMinimo by productoViewModel.productosBajoStock.collectAsState()
+    val itemsBajoMinimo by remember(sucursalActivaId) {
+        productoViewModel.inventarioBajoMinimo(sucursalActivaId)
+    }.collectAsState(initial = emptyList())
     val todosProductos by productoViewModel.productos.collectAsState()
     val movimientos by historialViewModel.movimientos.collectAsState()
 
     var vista by remember { mutableStateOf(VistaControlStock.BAJO_MINIMO) }
 
-    // Filtrar exclusivamente diferencias reales de conteo físico (cantidad != 0)
-    val diferenciasConteo = remember(movimientos) {
+    // Filtrar exclusivamente diferencias reales de conteo físico (cantidad != 0) en la sucursal activa
+    val diferenciasConteo = remember(movimientos, sucursalActivaId) {
         movimientos.filter { mov ->
-            mov.cantidad != 0 &&
+            val coincideSucursal = sucursalActivaId.isNullOrBlank() ||
+                mov.sucursalId.equals(sucursalActivaId, ignoreCase = true) ||
+                Branch.resolverIdDesdeNombre(mov.tienda) == sucursalActivaId
+            coincideSucursal &&
+                mov.cantidad != 0 &&
                 (mov.tipo.contains("Conteo", ignoreCase = true) ||
                     mov.tipo.contains("Ajuste", ignoreCase = true))
         }
@@ -100,7 +109,8 @@ fun DiferenciasStockScreen(
                     "Diferencias de Inventario"
                 },
                 subtitulo = if (vista == VistaControlStock.BAJO_MINIMO) {
-                    "${productosBajoMinimo.size} producto(s) bajo mínimo"
+                    "${itemsBajoMinimo.size} producto(s) bajo mínimo" +
+                        if (sucursalActivaNombre.isNotBlank()) " · $sucursalActivaNombre" else ""
                 } else {
                     "${diferenciasConteo.size} diferencia(s) de conteo registradas"
                 },
@@ -121,7 +131,7 @@ fun DiferenciasStockScreen(
                 FilterChip(
                     selected = vista == VistaControlStock.BAJO_MINIMO,
                     onClick = { vista = VistaControlStock.BAJO_MINIMO },
-                    label = { Text("Bajo mínimo (${productosBajoMinimo.size})") },
+                    label = { Text("Bajo mínimo (${itemsBajoMinimo.size})") },
                     modifier = Modifier.weight(1f)
                 )
                 FilterChip(
@@ -135,7 +145,7 @@ fun DiferenciasStockScreen(
             Spacer(modifier = Modifier.height(BexSpacing.sm))
 
             if (vista == VistaControlStock.BAJO_MINIMO) {
-                if (productosBajoMinimo.isEmpty()) {
+                if (itemsBajoMinimo.isEmpty()) {
                     BexEmptyState(
                         icono = Icons.Default.CheckCircle,
                         titulo = "Todo el stock sobre el mínimo",
@@ -166,10 +176,13 @@ fun DiferenciasStockScreen(
                         contentPadding = PaddingValues(bottom = BexSpacing.lg),
                         verticalArrangement = Arrangement.spacedBy(BexSpacing.sm)
                     ) {
-                        items(productosBajoMinimo, key = { it.id }) { producto ->
+                        items(
+                            items = itemsBajoMinimo,
+                            key = { "${it.productoId}_${it.sucursalId}" }
+                        ) { item ->
                             TarjetaBajoMinimo(
-                                producto = producto,
-                                onModificarStock = { onRectificar(producto.id) }
+                                producto = item.aProductoDeSucursal(),
+                                onModificarStock = { onRectificar(item.productoId, item.sucursalId) }
                             )
                         }
                     }
@@ -190,10 +203,13 @@ fun DiferenciasStockScreen(
                     ) {
                         items(diferenciasConteo, key = { it.id }) { mov ->
                             val prod = mapaProductosPorCodigo[mov.codigoBarras]
+                            val branchMov = mov.sucursalId.ifBlank {
+                                Branch.resolverIdDesdeNombre(mov.tienda)
+                            }
                             TarjetaDiferenciaConteo(
                                 movimiento = mov,
                                 nombreProducto = prod?.nombre,
-                                onModificarStock = prod?.let { p -> { onRectificar(p.id) } }
+                                onModificarStock = prod?.let { p -> { onRectificar(p.id, branchMov) } }
                             )
                         }
                     }

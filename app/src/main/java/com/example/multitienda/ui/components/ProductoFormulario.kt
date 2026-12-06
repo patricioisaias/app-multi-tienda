@@ -44,6 +44,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.multitienda.data.repository.CategoriaRepository
 import com.example.multitienda.data.repository.ResultadoProductoExterno
+import com.example.multitienda.modelo.Branch
 import com.example.multitienda.modelo.ProductoFormModel
 import com.example.multitienda.ui.theme.BexDimensions
 import com.example.multitienda.ui.theme.BexShapes
@@ -59,6 +60,9 @@ fun ProductoFormulario(
     onPrecioChange: (String) -> Unit,
     onStockChange: (String) -> Unit,
     onStockMinimoChange: (String) -> Unit,
+    onMarcaChange: ((String) -> Unit)? = null,
+    onSucursalChange: ((String) -> Unit)? = null,
+    sucursalesDisponibles: List<Branch> = Branch.predeterminadas,
     onImagenUrlChange: ((String?) -> Unit)? = null,
     categoriasDisponibles: List<String> = CategoriaRepository.categoriasIniciales.map { it.nombre },
     onEscanearCodigo: (() -> Unit)? = null,
@@ -70,12 +74,20 @@ fun ProductoFormulario(
     modifier: Modifier = Modifier
 ) {
     var menuCategoriaAbierto by remember { mutableStateOf(false) }
+    var menuSucursalAbierto by remember { mutableStateOf(false) }
     val opcionesCategoria = remember(categoriasDisponibles, form.categoria) {
         val lista = categoriasDisponibles.filter { it.isNotBlank() }.distinct().toMutableList()
         if (form.categoria.isNotBlank() && lista.none { it.equals(form.categoria, ignoreCase = true) }) {
             lista.add(0, form.categoria)
         }
         if (lista.isEmpty()) listOf("General") else lista
+    }
+    val sucursalesLista = remember(sucursalesDisponibles) {
+        sucursalesDisponibles.ifEmpty { Branch.predeterminadas }
+    }
+    val nombreSucursalSeleccionada = remember(sucursalesLista, form.sucursalId) {
+        sucursalesLista.firstOrNull { it.id == form.sucursalId }?.nombre
+            ?: Branch.resolverNombreDesdeId(form.sucursalId)
     }
 
     Column(
@@ -182,28 +194,56 @@ fun ProductoFormulario(
                                     verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     Text(
-                                        text = "Encontrado en Open Food Facts: ${info.nombre}",
+                                        text = "Datos recuperados de Open Food Facts",
                                         style = MaterialTheme.typography.bodySmall,
                                         fontWeight = FontWeight.SemiBold,
                                         color = MaterialTheme.colorScheme.onSecondaryContainer
                                     )
                                     Text(
-                                        text = "${info.marca} · ${info.categoria} · ${info.unidadMedida}",
+                                        text = buildString {
+                                            append(info.nombre)
+                                            if (info.marca.isNotBlank()) {
+                                                append(" · Marca: ")
+                                                append(info.marca)
+                                            }
+                                            append(" · Código: ")
+                                            append(info.codigoBarras)
+                                        },
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f)
                                     )
+                                    Text(
+                                        text = "Completa manualmente la categoría interna de BexAi, precio, stock y sucursal.",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.75f)
+                                    )
                                     if (onAplicarExterno != null) {
                                         TextButton(onClick = onAplicarExterno) {
-                                            Text("Reemplazar nombre y categoría")
+                                            Text("Reaplicar nombre, marca y fotografía")
                                         }
                                     }
                                 }
                             }
                         }
 
+                        is ResultadoProductoExterno.DuplicadoLocal -> {
+                            BexCard(
+                                containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f),
+                                borderColor = MaterialTheme.colorScheme.error.copy(alpha = 0.4f),
+                                modifier = Modifier.padding(top = BexSpacing.xs)
+                            ) {
+                                Text(
+                                    text = "El código ${estadoExterno.codigo} ya existe en el catálogo ('${estadoExterno.nombreExistente}'). No se sobrescribirá el producto registrado.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onErrorContainer,
+                                    modifier = Modifier.padding(BexSpacing.md)
+                                )
+                            }
+                        }
+
                         is ResultadoProductoExterno.NoEncontrado -> {
                             Text(
-                                text = "Código ${estadoExterno.codigo} no encontrado en Open Food Facts. Puedes ingresarlo manualmente.",
+                                text = "Código ${estadoExterno.codigo} no encontrado en Open Food Facts. Puedes continuar con el registro manual.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(top = BexSpacing.xs)
@@ -233,7 +273,17 @@ fun ProductoFormulario(
                     testTag = "producto_nombre"
                 )
 
-                // Selector desplegable de categorías persistentes (evita duplicados o errores de tipeo)
+                if (onMarcaChange != null) {
+                    CustomTextField(
+                        value = form.marca,
+                        onValueChange = onMarcaChange,
+                        label = "Marca (opcional)",
+                        imeAction = ImeAction.Next,
+                        testTag = "producto_marca"
+                    )
+                }
+
+                // Selector desplegable de categorías internas de BexAi (manual, nunca desde Open Food Facts)
                 ExposedDropdownMenuBox(
                     expanded = menuCategoriaAbierto,
                     onExpandedChange = { menuCategoriaAbierto = !menuCategoriaAbierto },
@@ -242,10 +292,11 @@ fun ProductoFormulario(
                         .padding(vertical = 4.dp)
                 ) {
                     OutlinedTextField(
-                        value = form.categoria.ifBlank { opcionesCategoria.first() },
+                        value = form.categoria,
                         onValueChange = {},
                         readOnly = true,
-                        label = { Text("Categoría") },
+                        label = { Text("Categoría BexAi") },
+                        placeholder = { Text("Seleccionar categoría") },
                         trailingIcon = {
                             ExposedDropdownMenuDefaults.TrailingIcon(expanded = menuCategoriaAbierto)
                         },
@@ -285,6 +336,53 @@ fun ProductoFormulario(
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.padding(start = 8.dp)
                     )
+                }
+
+                // Selector de sucursal donde se asignará el inventario independiente (BranchInventory)
+                if (onSucursalChange != null) {
+                    ExposedDropdownMenuBox(
+                        expanded = menuSucursalAbierto,
+                        onExpandedChange = { menuSucursalAbierto = !menuSucursalAbierto },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = nombreSucursalSeleccionada,
+                            onValueChange = {},
+                            readOnly = true,
+                            label = { Text("Sucursal de inventario") },
+                            trailingIcon = {
+                                ExposedDropdownMenuDefaults.TrailingIcon(expanded = menuSucursalAbierto)
+                            },
+                            shape = BexShapes.small,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = MaterialTheme.colorScheme.surface,
+                                unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                                focusedBorderColor = MaterialTheme.colorScheme.primary,
+                                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
+                            ),
+                            modifier = Modifier
+                                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
+                                .fillMaxWidth()
+                                .testTag("producto_sucursal")
+                        )
+
+                        ExposedDropdownMenu(
+                            expanded = menuSucursalAbierto,
+                            onDismissRequest = { menuSucursalAbierto = false }
+                        ) {
+                            sucursalesLista.forEach { sucursal ->
+                                DropdownMenuItem(
+                                    text = { Text(sucursal.nombre) },
+                                    onClick = {
+                                        onSucursalChange(sucursal.id)
+                                        menuSucursalAbierto = false
+                                    }
+                                )
+                            }
+                        }
+                    }
                 }
 
                 CustomTextField(

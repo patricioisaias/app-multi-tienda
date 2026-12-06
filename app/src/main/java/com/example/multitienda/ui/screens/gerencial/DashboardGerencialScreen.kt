@@ -104,7 +104,7 @@ fun DashboardGerencialScreen(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             BexTopBar(
-                titulo = "Business Intelligence",
+                titulo = "Dashboard Gerencial",
                 subtitulo = "Supervisión ejecutiva · Datos en tiempo real",
                 onVolver = onVolver
             )

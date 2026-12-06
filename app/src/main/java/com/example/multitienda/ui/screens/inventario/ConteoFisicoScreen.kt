@@ -33,6 +33,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.multitienda.modelo.Branch
 import com.example.multitienda.modelo.Producto
 import com.example.multitienda.ui.components.BexCard
 import com.example.multitienda.ui.components.BexInfoRow
@@ -50,6 +51,7 @@ import com.example.multitienda.viewmodel.ProductoViewModel
 @Composable
 fun ConteoFisicoScreen(
     productoId: Int,
+    sucursalId: String = Branch.ID_PUDAHUEL,
     tienda: String = "",
     solicitante: String = "",
     requiereAprobacion: Boolean = false,
@@ -64,9 +66,9 @@ fun ConteoFisicoScreen(
     var conteo by remember { mutableStateOf("") }
     var motivo by remember { mutableStateOf("") }
 
-    LaunchedEffect(productoId) {
+    LaunchedEffect(productoId, sucursalId) {
         viewModel.limpiarErrorConteo()
-        viewModel.cargarDetalle(productoId)
+        viewModel.cargarDetalleEnSucursal(productoId, sucursalId)
     }
 
     LaunchedEffect(guardado) {
@@ -97,7 +99,8 @@ fun ConteoFisicoScreen(
                 tienda = tienda,
                 motivo = motivo,
                 solicitante = solicitante,
-                requiereAprobacion = requiereAprobacion
+                requiereAprobacion = requiereAprobacion,
+                sucursalId = sucursalId
             )
         },
         onVolver = onVolver

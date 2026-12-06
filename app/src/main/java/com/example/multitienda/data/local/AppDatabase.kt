@@ -6,14 +6,23 @@ import androidx.room3.Room
 import androidx.room3.RoomDatabase
 import androidx.room3.migration.Migration
 import androidx.sqlite.SQLiteConnection
+import com.example.multitienda.modelo.Branch
+import com.example.multitienda.modelo.BranchInventory
 import com.example.multitienda.modelo.Categoria
 import com.example.multitienda.modelo.Movimiento
 import com.example.multitienda.modelo.Producto
 import com.example.multitienda.modelo.Usuario
 
 @Database(
-    entities = [Producto::class, Movimiento::class, Usuario::class, Categoria::class],
-    version = 6,
+    entities = [
+        Producto::class,
+        Movimiento::class,
+        Usuario::class,
+        Categoria::class,
+        Branch::class,
+        BranchInventory::class
+    ],
+    version = 7,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -22,6 +31,8 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun movimientoDAO(): MovimientoDAO
     abstract fun usuarioDAO(): UsuarioDAO
     abstract fun categoriaDAO(): CategoriaDAO
+    abstract fun branchDAO(): BranchDAO
+    abstract fun branchInventoryDAO(): BranchInventoryDAO
 
     companion object {
         @Volatile
@@ -34,7 +45,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "base_productos"
                 )
-                    .addMigrations(MIGRACION_2_3, MIGRACION_3_4, MIGRACION_4_5, MIGRACION_5_6)
+                    .addMigrations(MIGRACION_2_3, MIGRACION_3_4, MIGRACION_4_5, MIGRACION_5_6, MIGRACION_6_7)
                     .fallbackToDestructiveMigration()
                     .build()
                 INSTANCIA = instancia
@@ -112,6 +123,84 @@ abstract class AppDatabase : RoomDatabase() {
                     "ALTER TABLE `movimientos` ADD COLUMN `productoNombre` TEXT NOT NULL DEFAULT ''",
                     "ALTER TABLE `movimientos` ADD COLUMN `stockAnterior` INTEGER NOT NULL DEFAULT 0",
                     "ALTER TABLE `movimientos` ADD COLUMN `stockNuevo` INTEGER NOT NULL DEFAULT 0"
+                )
+                sentencias.forEach { sql ->
+                    connection.prepare(sql).use { it.step() }
+                }
+            }
+        }
+
+        /**
+         * Migración segura 6 -> 7 (Inventario independiente por sucursal + marca Open Food Facts):
+         * - Agrega `marca` en `productos` (catálogo compartido).
+         * - Crea tabla `branches` con las 4 sucursales oficiales.
+         * - Crea tabla `branch_inventory` con FKs y restricción UNIQUE(productoId, sucursalId).
+         * - Reconcilia los registros existentes de `productos` creando EXACTAMENTE 1 fila en
+         *   `branch_inventory` para la sucursal que el producto ya tenía asignada, sin duplicar
+         *   productos ni inventar existencias para otras sucursales.
+         * - Agrega `sucursalId` en `movimientos` y reconcilia los registros históricos.
+         */
+        private val MIGRACION_6_7 = object : Migration(6, 7) {
+            override suspend fun migrate(connection: SQLiteConnection) {
+                val ahora = System.currentTimeMillis()
+                val sentencias = listOf(
+                    "ALTER TABLE `productos` ADD COLUMN `marca` TEXT NOT NULL DEFAULT ''",
+                    "ALTER TABLE `movimientos` ADD COLUMN `sucursalId` TEXT NOT NULL DEFAULT ''",
+                    """
+                    CREATE TABLE IF NOT EXISTS `branches` (
+                        `id` TEXT NOT NULL,
+                        `nombre` TEXT NOT NULL,
+                        `direccion` TEXT NOT NULL,
+                        `tipo` TEXT NOT NULL,
+                        `habilitada` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent(),
+                    "CREATE UNIQUE INDEX IF NOT EXISTS `index_branches_nombre` ON `branches` (`nombre`)",
+                    "INSERT OR IGNORE INTO `branches` (`id`, `nombre`, `direccion`, `tipo`, `habilitada`) VALUES ('T-01', 'Bodega Pudahuel (Central)', 'Parque Enea #1240', 'Bodega Principal', 1)",
+                    "INSERT OR IGNORE INTO `branches` (`id`, `nombre`, `direccion`, `tipo`, `habilitada`) VALUES ('T-02', 'Sucursal Santiago Centro', 'Av. Libertador B. O''Higgins #450', 'Tienda Retail', 1)",
+                    "INSERT OR IGNORE INTO `branches` (`id`, `nombre`, `direccion`, `tipo`, `habilitada`) VALUES ('T-03', 'Tienda Providencia', 'Av. Providencia #1890', 'Tienda Retail', 1)",
+                    "INSERT OR IGNORE INTO `branches` (`id`, `nombre`, `direccion`, `tipo`, `habilitada`) VALUES ('T-04', 'Bodega Logística Sur', 'Camino Nos #500, San Bernardo', 'Bodega Satélite', 1)",
+                    """
+                    CREATE TABLE IF NOT EXISTS `branch_inventory` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `productoId` INTEGER NOT NULL,
+                        `sucursalId` TEXT NOT NULL,
+                        `stockActual` INTEGER NOT NULL,
+                        `stockMinimo` INTEGER NOT NULL,
+                        `fechaActualizacion` INTEGER NOT NULL,
+                        FOREIGN KEY(`productoId`) REFERENCES `productos`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE,
+                        FOREIGN KEY(`sucursalId`) REFERENCES `branches`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                    """.trimIndent(),
+                    "CREATE UNIQUE INDEX IF NOT EXISTS `index_branch_inventory_productoId_sucursalId` ON `branch_inventory` (`productoId`, `sucursalId`)",
+                    "CREATE INDEX IF NOT EXISTS `index_branch_inventory_productoId` ON `branch_inventory` (`productoId`)",
+                    "CREATE INDEX IF NOT EXISTS `index_branch_inventory_sucursalId` ON `branch_inventory` (`sucursalId`)",
+                    """
+                    INSERT OR IGNORE INTO `branch_inventory` (`productoId`, `sucursalId`, `stockActual`, `stockMinimo`, `fechaActualizacion`)
+                    SELECT
+                        p.`id`,
+                        CASE
+                            WHEN p.`sucursal` LIKE '%Santiago%' THEN 'T-02'
+                            WHEN p.`sucursal` LIKE '%Providencia%' THEN 'T-03'
+                            WHEN p.`sucursal` LIKE '%Sur%' OR p.`sucursal` LIKE '%Bernardo%' THEN 'T-04'
+                            ELSE 'T-01'
+                        END,
+                        p.`stock`,
+                        p.`stockMinimo`,
+                        $ahora
+                    FROM `productos` p
+                    """.trimIndent(),
+                    """
+                    UPDATE `movimientos`
+                    SET `sucursalId` = CASE
+                        WHEN `tienda` LIKE '%Santiago%' THEN 'T-02'
+                        WHEN `tienda` LIKE '%Providencia%' THEN 'T-03'
+                        WHEN `tienda` LIKE '%Sur%' OR `tienda` LIKE '%Bernardo%' THEN 'T-04'
+                        ELSE 'T-01'
+                    END
+                    WHERE `sucursalId` = ''
+                    """.trimIndent()
                 )
                 sentencias.forEach { sql ->
                     connection.prepare(sql).use { it.step() }

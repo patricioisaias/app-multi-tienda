@@ -1,9 +1,11 @@
 package cl.bexai.productos.service;
 
 import cl.bexai.productos.model.Producto;
+import cl.bexai.productos.repository.BranchInventoryRepository;
 import cl.bexai.productos.repository.ProductoRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
@@ -13,10 +15,16 @@ public class ProductoService {
 
     private final ProductoRepository repository;
     private final ProductoImagenService imagenService;
+    private final BranchInventoryRepository branchInventoryRepository;
 
-    public ProductoService(ProductoRepository repository, ProductoImagenService imagenService) {
+    public ProductoService(
+            ProductoRepository repository,
+            ProductoImagenService imagenService,
+            BranchInventoryRepository branchInventoryRepository
+    ) {
         this.repository = repository;
         this.imagenService = imagenService;
+        this.branchInventoryRepository = branchInventoryRepository;
     }
 
     public List<Producto> listar() {
@@ -51,6 +59,9 @@ public class ProductoService {
         Producto actual = obtenerPorId(id);
         actual.setCodigoBarras(datos.getCodigoBarras());
         actual.setNombre(datos.getNombre());
+        if (datos.getMarca() != null) {
+            actual.setMarca(datos.getMarca());
+        }
         actual.setCategoria(datos.getCategoria());
         actual.setPrecio(datos.getPrecio());
         actual.setStock(datos.getStock());
@@ -87,8 +98,10 @@ public class ProductoService {
         return repository.save(actual);
     }
 
+    @Transactional
     public void eliminar(Long id) {
         Producto actual = obtenerPorId(id);
+        branchInventoryRepository.deleteByProducto_Id(actual.getId());
         imagenService.eliminarImagenSiLocal(actual.getImagenUrl());
         repository.delete(actual);
     }

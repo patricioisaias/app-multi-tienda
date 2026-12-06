@@ -473,9 +473,16 @@ fun ProductoInfoCard(
                 etiqueta = "Categoría",
                 valor = producto.categoria
             )
+            if (producto.marca.isNotBlank()) {
+                BexInfoRow(
+                    etiqueta = "Marca",
+                    valor = producto.marca
+                )
+            }
             BexInfoRow(
                 etiqueta = "Sucursal",
-                valor = producto.sucursal
+                valor = producto.sucursal,
+                valorColor = MaterialTheme.colorScheme.primary
             )
             BexInfoRow(
                 etiqueta = "Unidad de medida",

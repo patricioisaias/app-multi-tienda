@@ -36,10 +36,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.multitienda.modelo.Branch
+import com.example.multitienda.modelo.InventarioSucursalDetalle
 import com.example.multitienda.modelo.PerfilAcceso
-import com.example.multitienda.modelo.PerfilAdmin
-import com.example.multitienda.modelo.PerfilOperador
-import com.example.multitienda.modelo.Producto
 import com.example.multitienda.ui.components.BexEmptyState
 import com.example.multitienda.ui.components.BexTopBar
 import com.example.multitienda.ui.components.CustomTextField
@@ -51,51 +50,73 @@ import com.example.multitienda.viewmodel.ProductoViewModel
 @Composable
 fun CatalogoProductosScreen(
     rol: String = "Bodega",
+    tiendaActiva: String = Branch.NOMBRE_PUDAHUEL,
     viewModel: ProductoViewModel = viewModel(),
-    onProductoClick: (Producto) -> Unit = {},
-    onVerDetalleProducto: ((Producto) -> Unit)? = null,
+    onProductoClick: (InventarioSucursalDetalle) -> Unit = {},
+    onVerDetalleProducto: ((InventarioSucursalDetalle) -> Unit)? = null,
     onCrearProducto: () -> Unit = {},
     onVerHistorial: () -> Unit = {},
     onVolver: () -> Unit = {}
 ) {
-    val productos by viewModel.productos.collectAsState()
+    val perfil = PerfilAcceso.desdeRol(rol)
+    val esRedGlobal = perfil.operaEnRedGlobal()
+    val sucursalFijaId = remember(tiendaActiva) { Branch.resolverIdDesdeNombre(tiendaActiva) }
+    val sucursales by viewModel.sucursalesDisponibles.collectAsState()
     val busqueda by viewModel.busqueda.collectAsState()
-    var filtroSeleccionado by remember { mutableStateOf("Todos") }
+
+    // Admin (red global) puede filtrar por sucursal específica o ver todas; Operador y Bodega ven solo su sucursal activa
+    var sucursalFiltroAdmin by remember { mutableStateOf("TODAS") }
+    var filtroCategoria by remember { mutableStateOf("Todos") }
+
+    val flujoInventario = remember(esRedGlobal, sucursalFijaId) {
+        if (esRedGlobal) viewModel.inventarioGlobal else viewModel.inventarioPorSucursal(sucursalFijaId)
+    }
+    val inventarioRaw by flujoInventario.collectAsState(initial = emptyList())
 
     LaunchedEffect(Unit) {
         viewModel.sincronizarCatalogo()
     }
 
-    val perfil = PerfilAcceso.desdeRol(rol)
-    val esModificacionDirecta = perfil.puedeModificarStockDirecto()
-
-    val categorias = remember(productos) {
-        productos.map { it.categoria }.distinct().sorted()
-    }
-    val filtros = remember(categorias) {
-        listOf("Todos", "Bajo stock") + categorias
-    }
-    val productosFiltrados = remember(productos, filtroSeleccionado) {
-        when (filtroSeleccionado) {
-            "Todos" -> productos
-            "Bajo stock" -> productos.filter { it.stock < it.stockMinimo }
-            else -> productos.filter { it.categoria == filtroSeleccionado }
+    val inventarioPorSucursal = remember(inventarioRaw, esRedGlobal, sucursalFiltroAdmin) {
+        if (!esRedGlobal || sucursalFiltroAdmin == "TODAS") {
+            inventarioRaw
+        } else {
+            inventarioRaw.filter { it.sucursalId == sucursalFiltroAdmin }
         }
     }
 
-    val tituloPantalla = "Stock Disponible"
-
-    val subtituloPantalla = when {
-        esModificacionDirecta -> "${productosFiltrados.size} producto(s) · Toca un producto para modificar stock"
-        perfil is PerfilOperador -> "${productosFiltrados.size} producto(s) · Toca un producto para solicitar movimiento"
-        else -> "${productosFiltrados.size} producto(s) registrados"
+    val categorias = remember(inventarioPorSucursal) {
+        inventarioPorSucursal.map { it.categoria }.distinct().sorted()
     }
+    val filtrosCategoria = remember(categorias) {
+        listOf("Todos", "Bajo stock") + categorias
+    }
+    val itemsFiltrados = remember(inventarioPorSucursal, filtroCategoria) {
+        when (filtroCategoria) {
+            "Todos" -> inventarioPorSucursal
+            "Bajo stock" -> inventarioPorSucursal.filter { it.stockActual < it.stockMinimo }
+            else -> inventarioPorSucursal.filter { it.categoria == filtroCategoria }
+        }
+    }
+
+    val nombreSucursalVisible = if (esRedGlobal) {
+        if (sucursalFiltroAdmin == "TODAS") {
+            "Todas las sucursales"
+        } else {
+            sucursales.firstOrNull { it.id == sucursalFiltroAdmin }?.nombre
+                ?: Branch.resolverNombreDesdeId(sucursalFiltroAdmin)
+        }
+    } else {
+        Branch.resolverNombreDesdeId(sucursalFijaId)
+    }
+
+    val subtituloPantalla = "${itemsFiltrados.size} registro(s) · $nombreSucursalVisible"
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             BexTopBar(
-                titulo = tituloPantalla,
+                titulo = "Stock Disponible",
                 subtitulo = subtituloPantalla,
                 onVolver = onVolver
             )
@@ -110,9 +131,33 @@ fun CatalogoProductosScreen(
             CustomTextField(
                 value = busqueda,
                 onValueChange = viewModel::onBusquedaChange,
-                label = "Buscar por nombre",
+                label = "Buscar por nombre, marca o código",
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = "Buscar") }
             )
+
+            // Selector de sucursal visible para Administrador (alcance multisucursal)
+            if (esRedGlobal) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(top = BexSpacing.xs),
+                    horizontalArrangement = Arrangement.spacedBy(BexSpacing.sm)
+                ) {
+                    FilterChip(
+                        selected = sucursalFiltroAdmin == "TODAS",
+                        onClick = { sucursalFiltroAdmin = "TODAS" },
+                        label = { Text("Todas", style = MaterialTheme.typography.labelMedium) }
+                    )
+                    sucursales.forEach { sucursal ->
+                        FilterChip(
+                            selected = sucursalFiltroAdmin == sucursal.id,
+                            onClick = { sucursalFiltroAdmin = sucursal.id },
+                            label = { Text(sucursal.nombre, style = MaterialTheme.typography.labelMedium) }
+                        )
+                    }
+                }
+            }
 
             Row(
                 modifier = Modifier
@@ -121,10 +166,10 @@ fun CatalogoProductosScreen(
                     .padding(vertical = BexSpacing.xs),
                 horizontalArrangement = Arrangement.spacedBy(BexSpacing.sm)
             ) {
-                filtros.forEach { filtro ->
+                filtrosCategoria.forEach { filtro ->
                     FilterChip(
-                        selected = filtroSeleccionado == filtro,
-                        onClick = { filtroSeleccionado = filtro },
+                        selected = filtroCategoria == filtro,
+                        onClick = { filtroCategoria = filtro },
                         label = { Text(filtro, style = MaterialTheme.typography.labelMedium) }
                     )
                 }
@@ -163,17 +208,18 @@ fun CatalogoProductosScreen(
 
             Spacer(modifier = Modifier.height(BexSpacing.sm))
 
-            if (productosFiltrados.isEmpty()) {
+            if (itemsFiltrados.isEmpty()) {
                 BexEmptyState(
                     icono = Icons.Default.Inventory2,
-                    titulo = "Sin resultados",
-                    descripcion = "No hay productos que coincidan con los filtros actuales.",
-                    accionTexto = if (busqueda.isNotBlank() || filtroSeleccionado != "Todos") {
+                    titulo = "Sin existencias registradas",
+                    descripcion = "No hay productos con stock en $nombreSucursalVisible para los filtros actuales.",
+                    accionTexto = if (busqueda.isNotBlank() || filtroCategoria != "Todos" || sucursalFiltroAdmin != "TODAS") {
                         "Limpiar filtros"
                     } else null,
                     onAccion = {
                         viewModel.onBusquedaChange("")
-                        filtroSeleccionado = "Todos"
+                        filtroCategoria = "Todos"
+                        sucursalFiltroAdmin = "TODAS"
                     },
                     modifier = Modifier.weight(1f)
                 )
@@ -183,16 +229,16 @@ fun CatalogoProductosScreen(
                     contentPadding = PaddingValues(bottom = BexSpacing.lg),
                     verticalArrangement = Arrangement.spacedBy(BexSpacing.sm)
                 ) {
-                    items(productosFiltrados, key = { it.id }) { producto ->
+                    items(
+                        items = itemsFiltrados,
+                        key = { "${it.productoId}_${it.sucursalId}" }
+                    ) { item ->
                         ProductoCard(
-                            producto = producto,
-                            accionHint = when {
-                                esModificacionDirecta -> "Toca para modificar stock"
-                                perfil is PerfilOperador -> "Toca para solicitar movimiento"
-                                else -> null
-                            },
-                            onClick = { onProductoClick(producto) },
-                            onVerDetalle = onVerDetalleProducto?.let { cb -> { cb(producto) } }
+                            producto = item.aProductoDeSucursal(),
+                            accionHint = null,
+                            mostrarSucursal = true,
+                            onClick = { onProductoClick(item) },
+                            onVerDetalle = onVerDetalleProducto?.let { cb -> { cb(item) } }
                         )
                     }
                 }

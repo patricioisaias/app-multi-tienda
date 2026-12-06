@@ -4,8 +4,10 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.multitienda.data.local.AppDatabase
+import com.example.multitienda.data.repository.InventarioSucursalRepository
 import com.example.multitienda.data.repository.MovimientoRepository
 import com.example.multitienda.data.repository.ProductoRepository
+import com.example.multitienda.modelo.Branch
 import com.example.multitienda.modelo.Movimiento
 import com.example.multitienda.modelo.Producto
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,8 +32,18 @@ class AjusteViewModel @JvmOverloads constructor(
     ),
     private val movimientoRepository: MovimientoRepository = MovimientoRepository(
         AppDatabase.getDatabase(application).movimientoDAO()
-    )
+    ),
+    private val inventarioSucursalRepository: InventarioSucursalRepository? = null
 ) : AndroidViewModel(application) {
+
+    private val inventarioRepoReal: InventarioSucursalRepository? by lazy {
+        inventarioSucursalRepository ?: runCatching {
+            val dbPath = getApplication<Application>().getDatabasePath("base_productos")?.absolutePath
+            if (dbPath.isNullOrBlank()) return@runCatching null
+            val db = AppDatabase.getDatabase(getApplication())
+            InventarioSucursalRepository(db.branchDAO(), db.branchInventoryDAO(), db.productoDAO())
+        }.getOrNull()
+    }
 
     private val _estado = MutableStateFlow(AjusteEstado())
     val estado: StateFlow<AjusteEstado> = _estado.asStateFlow()
@@ -42,7 +54,7 @@ class AjusteViewModel @JvmOverloads constructor(
         }
     }
 
-    fun buscarProductoPorCodigo(codigo: String) {
+    fun buscarProductoPorCodigo(codigo: String, sucursal: String? = null) {
         val limpio = codigo.trim()
         if (limpio.isEmpty()) {
             _estado.update {
@@ -56,7 +68,23 @@ class AjusteViewModel @JvmOverloads constructor(
         }
         _estado.update { it.copy(buscandoProducto = true, codigoConsultado = limpio) }
         viewModelScope.launch {
-            val producto = productoRepository.obtenerPorCodigo(limpio)
+            val branchId = sucursal?.takeIf { it.isNotBlank() }?.let { Branch.resolverIdDesdeNombre(it) }
+            val detalleSucursal = if (branchId != null) {
+                inventarioRepoReal?.obtenerDetallePorCodigo(limpio, branchId)
+            } else {
+                null
+            }
+            val producto = detalleSucursal?.aProductoDeSucursal()
+                ?: productoRepository.obtenerPorCodigo(limpio)?.let { prod ->
+                    if (branchId != null && inventarioRepoReal != null) {
+                        prod.copy(
+                            stock = 0,
+                            sucursal = Branch.resolverNombreDesdeId(branchId)
+                        )
+                    } else {
+                        prod
+                    }
+                }
             _estado.update {
                 if (it.codigoConsultado == limpio) {
                     it.copy(productoSeleccionado = producto, buscandoProducto = false)
@@ -104,24 +132,33 @@ class AjusteViewModel @JvmOverloads constructor(
                     return@launch
                 }
 
+                val branchId = Branch.resolverIdDesdeNombre(tienda.ifBlank { producto.sucursal })
+                val branchNombre = Branch.resolverNombreDesdeId(branchId)
+                val invSucursal = inventarioRepoReal?.obtenerRegistro(producto.id, branchId)
+                val stockSucursalActual = invSucursal?.stockActual
+                    ?: if (inventarioRepoReal == null) producto.stock else 0
+
                 val (nuevoStock, diferencia) = when (tipo) {
-                    "Entrada" -> (producto.stock + cantidad) to cantidad
+                    "Entrada" -> (stockSucursalActual + cantidad) to cantidad
 
                     "Salida" -> {
-                        if (cantidad > producto.stock) {
+                        if (cantidad > stockSucursalActual) {
                             _estado.update {
                                 it.copy(
                                     cargando = false,
-                                    productoSeleccionado = producto,
-                                    error = "Stock insuficiente: disponible ${producto.stock}"
+                                    productoSeleccionado = producto.copy(
+                                        stock = stockSucursalActual,
+                                        sucursal = branchNombre
+                                    ),
+                                    error = "Stock insuficiente en $branchNombre: disponible $stockSucursalActual"
                                 )
                             }
                             return@launch
                         }
-                        (producto.stock - cantidad) to -cantidad
+                        (stockSucursalActual - cantidad) to -cantidad
                     }
 
-                    "Ajuste / Conteo" -> cantidad to (cantidad - producto.stock)
+                    "Ajuste / Conteo" -> cantidad to (cantidad - stockSucursalActual)
 
                     else -> {
                         _estado.update {
@@ -136,16 +173,24 @@ class AjusteViewModel @JvmOverloads constructor(
                 }
 
                 if (!requiereAprobacion) {
-                    productoRepository.actualizarStock(producto.id, nuevoStock)
+                    if (inventarioRepoReal != null) {
+                        inventarioRepoReal!!.guardarStockEnSucursal(producto.id, branchId, nuevoStock)
+                    } else {
+                        productoRepository.actualizarStock(producto.id, nuevoStock)
+                    }
                 }
 
                 movimientoRepository.registrar(
                     Movimiento(
                         codigoBarras = producto.codigoBarras,
+                        productoNombre = producto.nombre,
                         tipo = tipo,
                         cantidad = diferencia,
+                        stockAnterior = stockSucursalActual,
+                        stockNuevo = nuevoStock,
                         motivo = motivo.trim().ifBlank { "Sin observación" },
-                        tienda = tienda,
+                        sucursalId = branchId,
+                        tienda = branchNombre,
                         estado = if (requiereAprobacion) {
                             Movimiento.ESTADO_PENDIENTE
                         } else {

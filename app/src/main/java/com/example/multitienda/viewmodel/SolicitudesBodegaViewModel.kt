@@ -4,8 +4,10 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.multitienda.data.local.AppDatabase
+import com.example.multitienda.data.repository.InventarioSucursalRepository
 import com.example.multitienda.data.repository.MovimientoRepository
 import com.example.multitienda.data.repository.ProductoRepository
+import com.example.multitienda.modelo.Branch
 import com.example.multitienda.modelo.Movimiento
 import com.example.multitienda.modelo.Producto
 import kotlin.math.abs
@@ -38,8 +40,18 @@ class SolicitudesBodegaViewModel @JvmOverloads constructor(
     ),
     private val movimientoRepository: MovimientoRepository = MovimientoRepository(
         AppDatabase.getDatabase(application).movimientoDAO()
-    )
+    ),
+    private val inventarioSucursalRepository: InventarioSucursalRepository? = null
 ) : AndroidViewModel(application) {
+
+    private val inventarioRepoReal: InventarioSucursalRepository? by lazy {
+        inventarioSucursalRepository ?: runCatching {
+            val dbPath = getApplication<Application>().getDatabasePath("base_productos")?.absolutePath
+            if (dbPath.isNullOrBlank()) return@runCatching null
+            val db = AppDatabase.getDatabase(getApplication())
+            InventarioSucursalRepository(db.branchDAO(), db.branchInventoryDAO(), db.productoDAO())
+        }.getOrNull()
+    }
 
     val movimientos: StateFlow<List<Movimiento>> =
         movimientoRepository.movimientos.stateIn(
@@ -180,7 +192,22 @@ class SolicitudesBodegaViewModel @JvmOverloads constructor(
                     return@launch
                 }
 
-                val resultado = calcularNuevoStock(producto, movimiento.tipo, cantidadFinal)
+                val branchId = movimiento.sucursalId.ifBlank {
+                    Branch.resolverIdDesdeNombre(movimiento.tienda.ifBlank { producto.sucursal })
+                }
+                val branchNombre = Branch.resolverNombreDesdeId(branchId)
+                val invSucursal = inventarioRepoReal?.obtenerRegistro(producto.id, branchId)
+                val productoEnSucursal = if (inventarioRepoReal != null) {
+                    producto.copy(
+                        stock = invSucursal?.stockActual ?: 0,
+                        stockMinimo = invSucursal?.stockMinimo ?: producto.stockMinimo,
+                        sucursal = branchNombre
+                    )
+                } else {
+                    producto
+                }
+
+                val resultado = calcularNuevoStock(productoEnSucursal, movimiento.tipo, cantidadFinal)
                 if (resultado.error != null) {
                     _uiState.update {
                         it.copy(
@@ -192,7 +219,15 @@ class SolicitudesBodegaViewModel @JvmOverloads constructor(
                     return@launch
                 }
 
-                productoRepository.actualizarStock(producto.id, resultado.nuevoStock)
+                if (inventarioRepoReal != null) {
+                    inventarioRepoReal!!.guardarStockEnSucursal(
+                        productoId = producto.id,
+                        sucursalId = branchId,
+                        nuevoStock = resultado.nuevoStock
+                    )
+                } else {
+                    productoRepository.actualizarStock(producto.id, resultado.nuevoStock)
+                }
                 movimientoRepository.resolverSolicitud(
                     movimiento = movimiento,
                     nuevoEstado = Movimiento.ESTADO_ACREDITADO,
@@ -203,7 +238,7 @@ class SolicitudesBodegaViewModel @JvmOverloads constructor(
                 )
 
                 _uiState.value = SolicitudesBodegaUiState(
-                    mensaje = "Solicitud acreditada para ${producto.nombre}. Stock actualizado a ${resultado.nuevoStock}."
+                    mensaje = "Solicitud acreditada para ${producto.nombre} en $branchNombre. Stock actualizado a ${resultado.nuevoStock}."
                 )
             } catch (e: Exception) {
                 _uiState.update {

@@ -291,25 +291,52 @@ private suspend fun generarArchivoCsvReal(
     when (tipoReporte) {
         "Quiebres de Stock" -> {
             prefijo = "Quiebres_Stock"
-            val criticos = db.productoDAO().productosBajoStock().first()
-            totalFilas = criticos.size
-            sb.appendLine(
-                listOf("CodigoBarras", "Nombre", "Categoria", "StockActual", "StockMinimo", "Deficit", "PrecioCLP")
-                    .joinToString(separador)
-            )
-            criticos.forEach { p ->
-                val deficit = (p.stockMinimo - p.stock).coerceAtLeast(0)
+            val criticosInv = db.branchInventoryDAO().listarBajoMinimoGlobal().first()
+            if (criticosInv.isNotEmpty()) {
+                totalFilas = criticosInv.size
                 sb.appendLine(
-                    listOf(
-                        escaparCsv(p.codigoBarras, separador),
-                        escaparCsv(p.nombre, separador),
-                        escaparCsv(p.categoria, separador),
-                        p.stock.toString(),
-                        p.stockMinimo.toString(),
-                        deficit.toString(),
-                        p.precio.toInt().toString()
-                    ).joinToString(separador)
+                    listOf("Sucursal", "CodigoBarras", "Nombre", "Marca", "Categoria", "StockActual", "StockMinimo", "Deficit", "PrecioCLP")
+                        .joinToString(separador)
                 )
+                criticosInv.forEach { item ->
+                    val deficit = (item.stockMinimo - item.stockActual).coerceAtLeast(0)
+                    sb.appendLine(
+                        listOf(
+                            escaparCsv(item.sucursalNombre, separador),
+                            escaparCsv(item.codigoBarras, separador),
+                            escaparCsv(item.nombre, separador),
+                            escaparCsv(item.marca, separador),
+                            escaparCsv(item.categoria, separador),
+                            item.stockActual.toString(),
+                            item.stockMinimo.toString(),
+                            deficit.toString(),
+                            item.precio.toInt().toString()
+                        ).joinToString(separador)
+                    )
+                }
+            } else {
+                val criticos = db.productoDAO().productosBajoStock().first()
+                totalFilas = criticos.size
+                sb.appendLine(
+                    listOf("Sucursal", "CodigoBarras", "Nombre", "Marca", "Categoria", "StockActual", "StockMinimo", "Deficit", "PrecioCLP")
+                        .joinToString(separador)
+                )
+                criticos.forEach { p ->
+                    val deficit = (p.stockMinimo - p.stock).coerceAtLeast(0)
+                    sb.appendLine(
+                        listOf(
+                            escaparCsv(p.sucursal, separador),
+                            escaparCsv(p.codigoBarras, separador),
+                            escaparCsv(p.nombre, separador),
+                            escaparCsv(p.marca, separador),
+                            escaparCsv(p.categoria, separador),
+                            p.stock.toString(),
+                            p.stockMinimo.toString(),
+                            deficit.toString(),
+                            p.precio.toInt().toString()
+                        ).joinToString(separador)
+                    )
+                }
             }
         }
 
@@ -318,18 +345,23 @@ private suspend fun generarArchivoCsvReal(
             val movimientos = db.movimientoDAO().listarMovimientos().first()
             totalFilas = movimientos.size
             sb.appendLine(
-                listOf("ID", "Fecha", "CodigoBarras", "Tipo", "Cantidad", "Sucursal", "Motivo")
+                listOf("ID", "Fecha", "Sucursal", "CodigoBarras", "Producto", "Tipo", "StockAnterior", "StockNuevo", "Diferencia", "Responsable", "Motivo")
                     .joinToString(separador)
             )
             movimientos.forEach { m ->
+                val responsable = m.aprobadoPor.ifBlank { m.solicitante }
                 sb.appendLine(
                     listOf(
                         m.id.toString(),
                         escaparCsv(fechaLegible.format(Date(m.fechaMillis)), separador),
-                        escaparCsv(m.codigoBarras, separador),
-                        escaparCsv(m.tipo, separador),
-                        m.cantidad.toString(),
                         escaparCsv(m.tienda, separador),
+                        escaparCsv(m.codigoBarras, separador),
+                        escaparCsv(m.productoNombre, separador),
+                        escaparCsv(m.tipo, separador),
+                        m.stockAnterior.toString(),
+                        m.stockNuevo.toString(),
+                        m.cantidad.toString(),
+                        escaparCsv(responsable, separador),
                         escaparCsv(m.motivo, separador)
                     ).joinToString(separador)
                 )
@@ -338,25 +370,52 @@ private suspend fun generarArchivoCsvReal(
 
         else -> {
             prefijo = "Consolidado_Global"
-            val productos = db.productoDAO().listarProductos().first()
-            totalFilas = productos.size
-            sb.appendLine(
-                listOf("CodigoBarras", "Nombre", "Categoria", "Stock", "StockMinimo", "PrecioCLP", "ValorizacionCLP")
-                    .joinToString(separador)
-            )
-            productos.forEach { p ->
-                val valorizacion = (p.precio * p.stock).toLong()
+            val inventarioSucursales = db.branchInventoryDAO().listarTodoDetallado().first()
+            if (inventarioSucursales.isNotEmpty()) {
+                totalFilas = inventarioSucursales.size
                 sb.appendLine(
-                    listOf(
-                        escaparCsv(p.codigoBarras, separador),
-                        escaparCsv(p.nombre, separador),
-                        escaparCsv(p.categoria, separador),
-                        p.stock.toString(),
-                        p.stockMinimo.toString(),
-                        p.precio.toInt().toString(),
-                        valorizacion.toString()
-                    ).joinToString(separador)
+                    listOf("Sucursal", "CodigoBarras", "Nombre", "Marca", "Categoria", "StockActual", "StockMinimo", "PrecioCLP", "ValorizacionCLP")
+                        .joinToString(separador)
                 )
+                inventarioSucursales.forEach { item ->
+                    val valorizacion = (item.precio * item.stockActual).toLong()
+                    sb.appendLine(
+                        listOf(
+                            escaparCsv(item.sucursalNombre, separador),
+                            escaparCsv(item.codigoBarras, separador),
+                            escaparCsv(item.nombre, separador),
+                            escaparCsv(item.marca, separador),
+                            escaparCsv(item.categoria, separador),
+                            item.stockActual.toString(),
+                            item.stockMinimo.toString(),
+                            item.precio.toInt().toString(),
+                            valorizacion.toString()
+                        ).joinToString(separador)
+                    )
+                }
+            } else {
+                val productos = db.productoDAO().listarProductos().first()
+                totalFilas = productos.size
+                sb.appendLine(
+                    listOf("Sucursal", "CodigoBarras", "Nombre", "Marca", "Categoria", "StockActual", "StockMinimo", "PrecioCLP", "ValorizacionCLP")
+                        .joinToString(separador)
+                )
+                productos.forEach { p ->
+                    val valorizacion = (p.precio * p.stock).toLong()
+                    sb.appendLine(
+                        listOf(
+                            escaparCsv(p.sucursal, separador),
+                            escaparCsv(p.codigoBarras, separador),
+                            escaparCsv(p.nombre, separador),
+                            escaparCsv(p.marca, separador),
+                            escaparCsv(p.categoria, separador),
+                            p.stock.toString(),
+                            p.stockMinimo.toString(),
+                            p.precio.toInt().toString(),
+                            valorizacion.toString()
+                        ).joinToString(separador)
+                    )
+                }
             }
         }
     }

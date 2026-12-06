@@ -48,6 +48,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.multitienda.modelo.Branch
 import com.example.multitienda.modelo.Movimiento
 import com.example.multitienda.ui.components.BexBadgeType
 import com.example.multitienda.ui.components.BexCard
@@ -66,13 +67,30 @@ import java.util.Locale
 @Composable
 fun SolicitudesBodegaScreen(
     usuarioActual: String = "Encargado de Bodega",
+    sucursalActivaId: String? = null,
+    sucursalActivaNombre: String = "",
     onVolver: () -> Unit,
     viewModel: SolicitudesBodegaViewModel = viewModel()
 ) {
     val context = LocalContext.current
-    val pendientes by viewModel.pendientes.collectAsState()
-    val historial by viewModel.movimientos.collectAsState()
+    val pendientesAll by viewModel.pendientes.collectAsState()
+    val historialAll by viewModel.movimientos.collectAsState()
     val uiState by viewModel.uiState.collectAsState()
+
+    val pendientes = remember(pendientesAll, sucursalActivaId) {
+        if (sucursalActivaId.isNullOrBlank()) pendientesAll
+        else pendientesAll.filter { mov ->
+            val movSuc = mov.sucursalId.ifBlank { Branch.resolverIdDesdeNombre(mov.tienda) }
+            movSuc == sucursalActivaId
+        }
+    }
+    val historial = remember(historialAll, sucursalActivaId) {
+        if (sucursalActivaId.isNullOrBlank()) historialAll
+        else historialAll.filter { mov ->
+            val movSuc = mov.sucursalId.ifBlank { Branch.resolverIdDesdeNombre(mov.tienda) }
+            movSuc == sucursalActivaId
+        }
+    }
 
     var soloPendientes by remember { mutableStateOf(true) }
     val snackbarHostState = remember { SnackbarHostState() }
@@ -97,7 +115,8 @@ fun SolicitudesBodegaScreen(
         topBar = {
             BexTopBar(
                 titulo = "Solicitudes y Reposiciones",
-                subtitulo = "${pendientes.size} pendiente(s) de revisión",
+                subtitulo = "${pendientes.size} pendiente(s)" +
+                    if (sucursalActivaNombre.isNotBlank()) " · $sucursalActivaNombre" else " de revisión",
                 onVolver = onVolver
             )
         },

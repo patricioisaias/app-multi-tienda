@@ -42,9 +42,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.multitienda.data.local.AppDatabase
+import com.example.multitienda.data.repository.InventarioSucursalRepository
 import com.example.multitienda.data.repository.ProductoExternoRepository
 import com.example.multitienda.data.repository.ProductoRepository
 import com.example.multitienda.data.repository.ResultadoProductoExterno
+import com.example.multitienda.modelo.Branch
 import com.example.multitienda.modelo.PerfilAcceso
 import com.example.multitienda.modelo.Producto
 import com.example.multitienda.ui.components.BexBadgeType
@@ -64,8 +66,9 @@ import kotlinx.coroutines.launch
 fun ResultadoScannerScreen(
     codigo: String,
     rol: String = "Operador",
+    tiendaActiva: String = Branch.NOMBRE_PUDAHUEL,
     onAjustarStock: (String) -> Unit,
-    onModificarStockDirecto: (Int) -> Unit = {},
+    onModificarStockDirecto: (Int, String) -> Unit = { _, _ -> },
     onEscanearOtro: () -> Unit,
     onVolverMenu: () -> Unit
 ) {
@@ -73,6 +76,7 @@ fun ResultadoScannerScreen(
     val scope = rememberCoroutineScope()
     val externoRepo = remember { ProductoExternoRepository() }
     val perfil = PerfilAcceso.desdeRol(rol)
+    val sucursalActivaId = remember(tiendaActiva) { Branch.resolverIdDesdeNombre(tiendaActiva) }
 
     var productoEncontrado by remember { mutableStateOf<Producto?>(null) }
     var busquedaFinalizada by remember { mutableStateOf(false) }
@@ -85,14 +89,20 @@ fun ResultadoScannerScreen(
         }
     }
 
-    // Buscar primero en Room local; si no está registrado, consultar automáticamente la API externa Open Food Facts
-    LaunchedEffect(codigo) {
-        val dao = AppDatabase.getDatabase(context).productoDAO()
-        val repo = ProductoRepository(dao)
-        val prod = repo.obtenerPorCodigo(codigo)
+    // Buscar primero en inventario de la sucursal activa; si no está registrado, consultar Open Food Facts
+    LaunchedEffect(codigo, sucursalActivaId) {
+        val db = AppDatabase.getDatabase(context)
+        val invRepo = InventarioSucursalRepository(db.branchDAO(), db.branchInventoryDAO(), db.productoDAO())
+        val prodRepo = ProductoRepository(db.productoDAO())
+        val detalleSucursal = invRepo.obtenerDetallePorCodigo(codigo, sucursalActivaId)
+        val prod = detalleSucursal?.aProductoDeSucursal()
+            ?: prodRepo.obtenerPorCodigo(codigo)?.copy(
+                stock = 0,
+                sucursal = Branch.resolverNombreDesdeId(sucursalActivaId)
+            )
         productoEncontrado = prod
         busquedaFinalizada = true
-        if (prod == null || prod.stock <= prod.stockMinimo) {
+        if (prod == null || prod.stock < prod.stockMinimo) {
             HapticFeedbackHelper.vibrarAlerta(context)
         } else {
             HapticFeedbackHelper.vibrarExito(context)
@@ -211,7 +221,8 @@ fun ResultadoScannerScreen(
 
                 // Tarjeta de respuesta real de la API externa Open Food Facts
                 when (val ext = resultadoExterno) {
-                    ResultadoProductoExterno.Inactivo -> Unit
+                    ResultadoProductoExterno.Inactivo,
+                    is ResultadoProductoExterno.DuplicadoLocal -> Unit
 
                     ResultadoProductoExterno.Cargando -> {
                         BexCard {
@@ -365,7 +376,7 @@ fun ResultadoScannerScreen(
                         BotonAccion(
                             texto = "Modificar Stock",
                             leadingIcon = { Icon(Icons.Default.Inventory2, contentDescription = null) },
-                            onClick = { onModificarStockDirecto(prod.id) }
+                            onClick = { onModificarStockDirecto(prod.id, sucursalActivaId) }
                         )
                     }
                     perfil.puedeSolicitarMovimientos() -> {

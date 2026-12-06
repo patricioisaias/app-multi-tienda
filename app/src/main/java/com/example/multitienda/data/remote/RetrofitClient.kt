@@ -216,6 +216,11 @@ object RetrofitClient {
         retrofitProductos.create(CategoriaApiService::class.java)
     }
 
+    /** Servicio listo para consumir MS-2 (Inventario independiente por sucursal) */
+    val inventarioApi: InventarioSucursalApiService by lazy {
+        retrofitProductos.create(InventarioSucursalApiService::class.java)
+    }
+
     /** Servicio listo para consumir MS-3 (Movimientos, Auditoría y Alertas) */
     val movimientoApi: MovimientoApiService by lazy {
         retrofitMovimientos.create(MovimientoApiService::class.java)
