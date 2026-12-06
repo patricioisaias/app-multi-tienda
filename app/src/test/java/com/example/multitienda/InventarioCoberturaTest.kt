@@ -9,9 +9,14 @@ import com.example.multitienda.data.local.CategoriaDAO
 import com.example.multitienda.data.local.MovimientoDAO
 import com.example.multitienda.data.local.ProductoDAO
 import com.example.multitienda.data.local.UsuarioDAO
+import com.example.multitienda.data.remote.BranchInventoryRemotoDto
+import com.example.multitienda.data.remote.BranchRemotoDto
 import com.example.multitienda.data.remote.CategoriaApiService
+import com.example.multitienda.data.remote.CategoriaRemotaDto
 import com.example.multitienda.data.remote.CurrencyExchangeProvider
 import com.example.multitienda.data.remote.ExternalCurrencyApiService
+import com.example.multitienda.data.remote.ImagenUploadResponseDto
+import com.example.multitienda.data.remote.InventarioSucursalApiService
 import com.example.multitienda.data.remote.LoginRequestDto
 import com.example.multitienda.data.remote.MindicadorDolarResponse
 import com.example.multitienda.data.remote.MindicadorSerieDto
@@ -40,11 +45,14 @@ import com.example.multitienda.data.repository.UsuarioRepository
 import com.example.multitienda.modelo.Branch
 import com.example.multitienda.modelo.BranchInventory
 import com.example.multitienda.modelo.Categoria
+import com.example.multitienda.modelo.InventarioSucursalDetalle
 import com.example.multitienda.modelo.Movimiento
 import com.example.multitienda.modelo.Producto
 import com.example.multitienda.modelo.Usuario
 import com.example.multitienda.util.MainDispatcherRule
+import com.example.multitienda.viewmodel.AdminCategoriasViewModel
 import com.example.multitienda.viewmodel.AdminUsuariosViewModel
+import com.example.multitienda.viewmodel.CategoriaConConteo
 import com.example.multitienda.viewmodel.AjusteViewModel
 import com.example.multitienda.viewmodel.DashboardViewModel
 import com.example.multitienda.viewmodel.EditarPerfilViewModel
@@ -74,6 +82,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -123,6 +132,8 @@ class InventarioCoberturaTest {
         escenario44_ajusteYProducto_consultaFichaYModificaStockDirecto()
         escenario46_categorias_crudYReasignacionSegura()
         escenario48_inventarioMultisucursalYOpenFoodFactsRegistro()
+        escenario49_adminCategoriasViewModelYCategoriaRepositoryCompleto()
+        escenario50_inventarioSucursalYProductoViewModelMultisucursalCompleto()
     }
 
     @Test
@@ -1803,6 +1814,292 @@ class InventarioCoberturaTest {
         assertEquals(24000.0, biConsolidado.valorTotalInventarioClp, 0.01)
         assertEquals(2, biConsolidado.resumenPorSucursal.size)
         assertEquals(1, biConsolidado.productosBajoMinimo)
+    }
+
+    private suspend fun TestScope.escenario49_adminCategoriasViewModelYCategoriaRepositoryCompleto() {
+        val catDao = mockk<CategoriaDAO>(relaxed = true)
+        val prodDao = mockk<ProductoDAO>(relaxed = true)
+        val catApi = mockk<CategoriaApiService>(relaxed = true)
+        val catLacteos = Categoria(id = 1, nombre = "Lácteos", descripcion = "Leches")
+        val catAbarrotes = Categoria(id = 2, nombre = "Abarrotes", descripcion = "Básicos")
+
+        every { catDao.listarCategorias() } returns flowOf(listOf(catLacteos, catAbarrotes))
+        coEvery { catDao.contarCategorias() } returns 0
+        coEvery { catDao.obtenerPorNombre("Lácteos") } returns catLacteos
+        coEvery { catDao.obtenerPorNombre("Abarrotes") } returns catAbarrotes
+        coEvery { catDao.obtenerPorNombre("Bebidas") } returns null
+        coEvery { catDao.obtenerPorNombre("Lácteos Frescos") } returns null
+        coEvery { prodDao.contarPorCategoria("Lácteos") } returns 2
+        coEvery { prodDao.contarPorCategoria("Abarrotes") } returns 0
+        coEvery { catApi.listarCategorias() } returns Response.success(
+            listOf(
+                CategoriaRemotaDto(id = 10, nombre = "Lácteos", descripcion = "Actualizada"),
+                CategoriaRemotaDto(id = 11, nombre = "Bebidas", descripcion = "Jugos")
+            )
+        )
+        coEvery { catApi.actualizarCategoria(any(), any()) } returns Response.success(
+            CategoriaRemotaDto(id = 10, nombre = "Lácteos Frescos", descripcion = "Fresco")
+        )
+        coEvery { catApi.eliminarCategoria(any(), any()) } returns Response.success(Unit)
+
+        val repo = CategoriaRepository(catDao, prodDao, catApi)
+        repo.sembrarSiVacio()
+        coVerify(atLeast = 1) { catDao.insertar(any()) }
+
+        repo.sincronizarDesdeServidor()
+        coVerify(atLeast = 1) { catDao.actualizar(any()) }
+
+        assertTrue(repo.crear("A") is ResultadoCategoria.Error)
+        assertTrue(repo.actualizar(catLacteos, "A", "") is ResultadoCategoria.Error)
+        assertTrue(repo.actualizar(catLacteos, "Abarrotes", "") is ResultadoCategoria.Error)
+        assertTrue(repo.actualizar(catLacteos, "Lácteos Frescos", "Fresco") is ResultadoCategoria.Exito)
+        assertTrue(repo.eliminar(catLacteos, "Lácteos") is ResultadoCategoria.Error)
+        assertTrue(repo.eliminar(catAbarrotes, null) is ResultadoCategoria.Exito)
+        assertEquals(2, repo.contarProductosEnCategoria("Lácteos"))
+
+        val app = mockk<Application>(relaxed = true)
+        val prodRepo = mockk<ProductoRepository>(relaxed = true)
+        every { prodRepo.productos } returns flowOf(
+            listOf(Producto(id = 1, codigoBarras = "111", nombre = "Leche", categoria = "Lácteos"))
+        )
+        val catRepoMock = mockk<CategoriaRepository>(relaxed = true)
+        every { catRepoMock.categorias } returns flowOf(listOf(catLacteos, catAbarrotes))
+        coEvery { catRepoMock.crear("Snacks", "Dulces") } returns ResultadoCategoria.Exito("Creada")
+        coEvery { catRepoMock.crear("Duplicada", "") } returns ResultadoCategoria.Error("Ya existe")
+        coEvery { catRepoMock.actualizar(catLacteos, "Lácteos Pro", "Desc") } returns ResultadoCategoria.Exito("Editada")
+        coEvery { catRepoMock.eliminar(catLacteos, "Abarrotes") } returns ResultadoCategoria.Exito("Eliminada")
+        coEvery { catRepoMock.eliminar(catAbarrotes, null) } returns ResultadoCategoria.Error("Error")
+
+        val vm = AdminCategoriasViewModel(app, catRepoMock, prodRepo)
+        val job = launch(UnconfinedTestDispatcher(testScheduler)) { vm.categoriasConConteo.collect() }
+        advanceUntilIdle()
+        assertEquals(2, vm.categoriasConConteo.value.size)
+
+        vm.sincronizar()
+        vm.abrirCrear()
+        vm.onNombreChange("A")
+        vm.guardar()
+        assertNotNull(vm.uiState.value.errorNombre)
+
+        vm.onNombreChange("Duplicada")
+        vm.guardar()
+        advanceUntilIdle()
+        assertEquals("Ya existe", vm.uiState.value.errorNombre)
+
+        vm.onNombreChange("Snacks")
+        vm.onDescripcionChange("Dulces")
+        vm.guardar()
+        advanceUntilIdle()
+        assertEquals("Creada", vm.uiState.value.mensajeExito)
+        vm.consumirMensajes()
+        assertNull(vm.uiState.value.mensajeExito)
+
+        vm.abrirEditar(catLacteos)
+        vm.onNombreChange("Lácteos Pro")
+        vm.onDescripcionChange("Desc")
+        vm.guardar()
+        advanceUntilIdle()
+        assertEquals("Editada", vm.uiState.value.mensajeExito)
+        vm.cerrarDialogo()
+
+        vm.solicitarEliminar(CategoriaConConteo(catLacteos, 1))
+        vm.onCategoriaReasignacionChange("Abarrotes")
+        vm.confirmarEliminar()
+        advanceUntilIdle()
+        assertEquals("Eliminada", vm.uiState.value.mensajeExito)
+
+        vm.solicitarEliminar(CategoriaConConteo(catAbarrotes, 0))
+        vm.cancelarEliminar()
+        assertNull(vm.uiState.value.categoriaAEliminar)
+
+        vm.solicitarEliminar(CategoriaConConteo(catAbarrotes, 0))
+        vm.confirmarEliminar()
+        advanceUntilIdle()
+        assertEquals("Error", vm.uiState.value.mensajeError)
+
+        job.cancel()
+    }
+
+    private suspend fun TestScope.escenario50_inventarioSucursalYProductoViewModelMultisucursalCompleto() {
+        val branchDao = mockk<BranchDAO>(relaxed = true)
+        val invDao = mockk<BranchInventoryDAO>(relaxed = true)
+        val prodDao = mockk<ProductoDAO>(relaxed = true)
+        val invApi = mockk<InventarioSucursalApiService>(relaxed = true)
+        val prodApi = mockk<ProductoApiService>(relaxed = true)
+
+        val prod1 = Producto(id = 1, codigoBarras = "7801610001622", nombre = "Leche 1L", marca = "Soprole", categoria = "Lácteos", precio = 1290.0, stock = 20, stockMinimo = 10, sucursal = Branch.NOMBRE_PUDAHUEL)
+        val detalleT1 = InventarioSucursalDetalle(1, 1, prod1.codigoBarras, prod1.nombre, prod1.marca, prod1.categoria, prod1.precio, null, Branch.ID_PUDAHUEL, Branch.NOMBRE_PUDAHUEL, 20, 10)
+        val detalleT2 = InventarioSucursalDetalle(2, 1, prod1.codigoBarras, prod1.nombre, prod1.marca, prod1.categoria, prod1.precio, null, Branch.ID_SANTIAGO_CENTRO, Branch.NOMBRE_SANTIAGO_CENTRO, 3, 8)
+
+        every { branchDao.listarSucursales() } returns flowOf(Branch.predeterminadas)
+        every { branchDao.listarHabilitadas() } returns flowOf(Branch.predeterminadas)
+        every { invDao.listarTodoDetallado() } returns flowOf(listOf(detalleT1, detalleT2))
+        every { invDao.listarPorSucursal(Branch.ID_PUDAHUEL) } returns flowOf(listOf(detalleT1))
+        every { invDao.listarBajoMinimoGlobal() } returns flowOf(listOf(detalleT2))
+        every { invDao.listarBajoMinimoPorSucursal(Branch.ID_SANTIAGO_CENTRO) } returns flowOf(listOf(detalleT2))
+        every { invDao.listarSucursalesDeProducto(1) } returns flowOf(listOf(detalleT1, detalleT2))
+        every { prodDao.listarProductosOrdenados() } returns flowOf(listOf(prod1))
+        coEvery { prodDao.obtenerPorId(1) } returns prod1
+        coEvery { prodDao.obtenerPorCodigo("7801610001622") } returns prod1
+        coEvery { invDao.contarRegistros() } returns 0
+        coEvery { invDao.obtenerRegistro(1, Branch.ID_PUDAHUEL) } returns BranchInventory(1, 1, Branch.ID_PUDAHUEL, 20, 10)
+        coEvery { invDao.obtenerRegistro(1, Branch.ID_SANTIAGO_CENTRO) } returns null
+        coEvery { invDao.obtenerRegistro(1, Branch.ID_PROVIDENCIA) } returns null
+        coEvery { invDao.obtenerDetalle(1, Branch.ID_PUDAHUEL) } returns detalleT1
+        coEvery { invDao.obtenerDetalle(1, Branch.ID_PROVIDENCIA) } returns null
+        coEvery { invDao.obtenerDetallePorCodigo("7801610001622", Branch.ID_PUDAHUEL) } returns detalleT1
+        coEvery { invDao.guardarOActualizar(any()) } returns 5L
+        coEvery { prodApi.obtenerProductoPorCodigo("7801610001622") } returns Response.success(
+            ProductoRemotoDto(id = 100L, codigoBarras = "7801610001622", nombre = "Leche 1L")
+        )
+        coEvery { invApi.listarSucursales() } returns Response.success(
+            listOf(BranchRemotoDto(Branch.ID_PUDAHUEL, Branch.NOMBRE_PUDAHUEL, "Dir", "Bodega", true))
+        )
+        coEvery { invApi.listarTodoInventario() } returns Response.success(
+            listOf(
+                BranchInventoryRemotoDto(1L, 100L, "7801610001622", "Leche 1L", "Soprole", "Lácteos", 1290.0, null, Branch.ID_PUDAHUEL, Branch.NOMBRE_PUDAHUEL, 20, 10, 1000L),
+                BranchInventoryRemotoDto(2L, 100L, "7801610001622", "Leche 1L", "Soprole", "Lácteos", 1290.0, null, Branch.ID_SANTIAGO_CENTRO, Branch.NOMBRE_SANTIAGO_CENTRO, 5, 5, 1000L)
+            )
+        )
+        coEvery { invApi.actualizarStockSucursal(any(), any(), any()) } returns Response.success(
+            BranchInventoryRemotoDto(1L, 100L, "7801610001622", "Leche 1L", "Soprole", "Lácteos", 1290.0, null, Branch.ID_PUDAHUEL, Branch.NOMBRE_PUDAHUEL, 25, 10, 1000L)
+        )
+        coEvery { invApi.transferirStock(any()) } returns Response.success(emptyList())
+
+        val invRepo = InventarioSucursalRepository(branchDao, invDao, prodDao, invApi, prodApi)
+        invRepo.inicializarYReconciliar(permitirDatosPrueba = true)
+        invRepo.sincronizarDesdeServidor()
+        assertNotNull(invRepo.obtenerDetalle(1, Branch.ID_PUDAHUEL))
+        assertNotNull(invRepo.obtenerDetallePorCodigo("7801610001622", Branch.ID_PUDAHUEL))
+
+        // Guardar nuevo registro en T-02 y actualizar existente en T-01
+        invRepo.guardarStockEnSucursal(1, Branch.ID_SANTIAGO_CENTRO, 12, 4)
+        invRepo.guardarStockEnSucursal(1, Branch.ID_PUDAHUEL, 25, 10)
+
+        // Validaciones de transferencia (misma sucursal, cantidad inválida, origen inexistente, stock insuficiente, destino nuevo)
+        assertFalse(invRepo.transferirStock(1, Branch.ID_PUDAHUEL, Branch.ID_PUDAHUEL, 5).exito)
+        assertFalse(invRepo.transferirStock(1, Branch.ID_PUDAHUEL, Branch.ID_SANTIAGO_CENTRO, 0).exito)
+        assertFalse(invRepo.transferirStock(1, Branch.ID_PROVIDENCIA, Branch.ID_PUDAHUEL, 2).exito)
+        assertFalse(invRepo.transferirStock(1, Branch.ID_PUDAHUEL, Branch.ID_SANTIAGO_CENTRO, 50).exito)
+        assertTrue(invRepo.transferirStock(1, Branch.ID_PUDAHUEL, Branch.ID_SANTIAGO_CENTRO, 5, "Envío").exito)
+
+        // ProductoViewModel integrado con InventarioSucursalRepository y CategoriaRepository
+        val app = mockk<Application>(relaxed = true)
+        val prodRepo = mockk<ProductoRepository>(relaxed = true)
+        val movRepo = mockk<MovimientoRepository>(relaxed = true)
+        val catRepo = mockk<CategoriaRepository>(relaxed = true)
+        every { prodRepo.productos } returns flowOf(listOf(prod1))
+        every { prodRepo.productosBajoStock() } returns flowOf(emptyList())
+        every { catRepo.categorias } returns flowOf(CategoriaRepository.categoriasIniciales)
+        coEvery { prodRepo.obtenerPorId(1) } returns prod1
+        coEvery { prodRepo.obtenerPorCodigo("7801610001622") } returns prod1
+        coEvery { prodRepo.obtenerPorCodigo("7809990001111") } returns null
+        coEvery { prodRepo.insertar(any()) } returns 9L
+        coEvery { movRepo.registrar(any()) } returns 1L
+
+        val apiOff = mockk<OpenFoodFactsApiService>()
+        coEvery { apiOff.consultarProductoPorCodigo("7809990001111", any()) } returns Response.success(
+            OpenFoodFactsResponseDto(
+                code = "7809990001111",
+                status = 1,
+                product = OpenFoodFactsProductDto(
+                    code = "7809990001111",
+                    productNameEs = "Cereal Avena",
+                    brands = "Quaker",
+                    imageFrontUrl = "https://images.openfoodfacts.org/avena.jpg"
+                )
+            )
+        )
+        val offRepo = ProductoExternoRepository(UnconfinedTestDispatcher(testScheduler)) { apiOff }
+
+        val vm = ProductoViewModel(app, prodRepo, movRepo, offRepo, catRepo, invRepo)
+        val jobGlobal = launch(UnconfinedTestDispatcher(testScheduler)) { vm.inventarioGlobal.collect() }
+        val jobSuc = launch(UnconfinedTestDispatcher(testScheduler)) { vm.inventarioPorSucursal(Branch.ID_PUDAHUEL).collect() }
+        val jobBajoG = launch(UnconfinedTestDispatcher(testScheduler)) { vm.inventarioBajoMinimo(null).collect() }
+        val jobBajoS = launch(UnconfinedTestDispatcher(testScheduler)) { vm.inventarioBajoMinimo(Branch.ID_SANTIAGO_CENTRO).collect() }
+        val jobProdSuc = launch(UnconfinedTestDispatcher(testScheduler)) { vm.sucursalesDeProducto(1).collect() }
+        advanceUntilIdle()
+
+        vm.onBusquedaChange("Leche")
+        advanceUntilIdle()
+        vm.onBusquedaChange("")
+        vm.sincronizarCatalogo()
+
+        vm.cargarDetalleEnSucursal(1, Branch.ID_PUDAHUEL)
+        advanceUntilIdle()
+        assertEquals(20, vm.detalleSucursal.value?.stockActual)
+
+        vm.cargarDetalleEnSucursal(1, Branch.ID_PROVIDENCIA)
+        advanceUntilIdle()
+        assertEquals(0, vm.detalleSucursal.value?.stockActual)
+
+        vm.cargarParaEditar(1, Branch.ID_PUDAHUEL)
+        advanceUntilIdle()
+        vm.onMarcaChange("Soprole Chile")
+        vm.onSucursalIdChange(Branch.ID_PUDAHUEL)
+        vm.onStockChange("25")
+        vm.guardar(Branch.NOMBRE_PUDAHUEL, "Sofía")
+        advanceUntilIdle()
+        assertTrue(vm.form.value.guardado)
+        vm.consumirGuardado()
+
+        vm.limpiarFormulario(Branch.ID_SANTIAGO_CENTRO)
+        vm.consultarProductoExterno("7809990001111")
+        advanceUntilIdle()
+        vm.aplicarDatosExternosAlFormulario()
+        vm.limpiarConsultaExterna()
+        vm.onCategoriaChange("Abarrotes")
+        vm.onPrecioChange("2990")
+        vm.onStockChange("15")
+        vm.onStockMinimoChange("5")
+        vm.guardar(Branch.NOMBRE_SANTIAGO_CENTRO, "Sofía")
+        advanceUntilIdle()
+
+        vm.modificarStockDirecto(1, 10, "Ajuste / Conteo", "Conteo", Branch.NOMBRE_PUDAHUEL, "Daniel", Branch.ID_PUDAHUEL, -1)
+        assertNotNull(vm.conteoError.value)
+        vm.modificarStockDirecto(1, 16, "Ajuste / Conteo", "Conteo", Branch.NOMBRE_PUDAHUEL, "Daniel", Branch.ID_PUDAHUEL, 8)
+        advanceUntilIdle()
+        assertTrue(vm.conteoGuardado.value)
+        vm.consumirConteoGuardado()
+
+        vm.registrarConteo(1, "18", Branch.NOMBRE_PUDAHUEL, "Verificación", "Daniel", requiereAprobacion = false, sucursalId = Branch.ID_PUDAHUEL)
+        advanceUntilIdle()
+        vm.consumirConteoGuardado()
+
+        vm.transferirStockEntreSucursales(1, Branch.ID_PUDAHUEL, Branch.ID_PUDAHUEL, 2, "Error", "Daniel")
+        advanceUntilIdle()
+        assertNotNull(vm.conteoError.value)
+        vm.transferirStockEntreSucursales(1, Branch.ID_PUDAHUEL, Branch.ID_SANTIAGO_CENTRO, 4, "Traspaso", "Daniel")
+        advanceUntilIdle()
+        assertTrue(vm.conteoGuardado.value)
+
+        // Subida real de archivo local en ProductoRepository
+        val tempImg = java.io.File.createTempFile("bexai_test_", ".jpg")
+        try {
+            tempImg.writeBytes(byteArrayOf(1, 2, 3, 4))
+            val prodApiUpload = mockk<ProductoApiService>(relaxed = true)
+            coEvery { prodApiUpload.subirImagen(any()) } returns Response.success(
+                ImagenUploadResponseDto("prod_test.jpg", "/api/productos/imagenes/prod_test.jpg")
+            )
+            coEvery { prodApiUpload.crearProducto(any()) } returns Response.success(
+                ProductoRemotoDto(id = 55L, codigoBarras = "7805551112223", nombre = "Foto Test", imagenUrl = "/api/productos/imagenes/prod_test.jpg")
+            )
+            val prodDaoUpload = mockk<ProductoDAO>(relaxed = true)
+            coEvery { prodDaoUpload.agregarProducto(any()) } returns 55L
+            val prodRepoUpload = ProductoRepository(prodDaoUpload, prodApiUpload)
+            prodRepoUpload.insertar(
+                Producto(codigoBarras = "7805551112223", nombre = "Foto Test", imagenUrl = tempImg.absolutePath)
+            )
+            coVerify(exactly = 1) { prodApiUpload.subirImagen(any()) }
+        } finally {
+            tempImg.delete()
+        }
+
+        jobGlobal.cancel()
+        jobSuc.cancel()
+        jobBajoG.cancel()
+        jobBajoS.cancel()
+        jobProdSuc.cancel()
     }
 
     // =========================================================================
