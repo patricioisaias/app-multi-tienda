@@ -13,25 +13,28 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.EditCalendar
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Inventory2
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.QrCode
 import androidx.compose.material.icons.filled.QrCodeScanner
-import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ElevatedCard
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,215 +42,376 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.multitienda.data.local.AppDatabase
+import com.example.multitienda.data.repository.InventarioSucursalRepository
+import com.example.multitienda.data.repository.ProductoExternoRepository
 import com.example.multitienda.data.repository.ProductoRepository
+import com.example.multitienda.data.repository.ResultadoProductoExterno
+import com.example.multitienda.modelo.Branch
+import com.example.multitienda.modelo.PerfilAcceso
 import com.example.multitienda.modelo.Producto
+import com.example.multitienda.ui.components.BexBadgeType
+import com.example.multitienda.ui.components.BexCard
+import com.example.multitienda.ui.components.BexInfoRow
+import com.example.multitienda.ui.components.BexStatusBadge
+import com.example.multitienda.ui.components.BexTopBar
+import com.example.multitienda.ui.components.BotonAccion
+import com.example.multitienda.ui.components.ProductoInfoCard
+import com.example.multitienda.ui.theme.BexDimensions
+import com.example.multitienda.ui.theme.BexShapes
+import com.example.multitienda.ui.theme.BexSpacing
 import com.example.multitienda.util.HapticFeedbackHelper
+import kotlinx.coroutines.launch
 
 @Composable
 fun ResultadoScannerScreen(
     codigo: String,
+    rol: String = "Operador",
+    tiendaActiva: String = Branch.NOMBRE_PUDAHUEL,
     onAjustarStock: (String) -> Unit,
+    onModificarStockDirecto: (Int, String) -> Unit = { _, _ -> },
     onEscanearOtro: () -> Unit,
     onVolverMenu: () -> Unit
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val externoRepo = remember { ProductoExternoRepository() }
+    val perfil = PerfilAcceso.desdeRol(rol)
+    val sucursalActivaId = remember(tiendaActiva) { Branch.resolverIdDesdeNombre(tiendaActiva) }
+
     var productoEncontrado by remember { mutableStateOf<Producto?>(null) }
     var busquedaFinalizada by remember { mutableStateOf(false) }
+    var resultadoExterno by remember { mutableStateOf<ResultadoProductoExterno>(ResultadoProductoExterno.Inactivo) }
 
-    // Disparar vibración háptica acorde al resultado de la búsqueda en Room
-    LaunchedEffect(codigo) {
-        val dao = AppDatabase.getDatabase(context).productoDAO()
-        val repo = ProductoRepository(dao)
-        val prod = repo.obtenerPorCodigo(codigo)
+    fun consultarApiExterna() {
+        resultadoExterno = ResultadoProductoExterno.Cargando
+        scope.launch {
+            resultadoExterno = externoRepo.consultarPorCodigo(codigo)
+        }
+    }
+
+    // Buscar primero en inventario de la sucursal activa; si no está registrado, consultar Open Food Facts
+    LaunchedEffect(codigo, sucursalActivaId) {
+        val db = AppDatabase.getDatabase(context)
+        val invRepo = InventarioSucursalRepository(db.branchDAO(), db.branchInventoryDAO(), db.productoDAO())
+        val prodRepo = ProductoRepository(db.productoDAO())
+        val detalleSucursal = invRepo.obtenerDetallePorCodigo(codigo, sucursalActivaId)
+        val prod = detalleSucursal?.aProductoDeSucursal()
+            ?: prodRepo.obtenerPorCodigo(codigo)?.copy(
+                stock = 0,
+                sucursal = Branch.resolverNombreDesdeId(sucursalActivaId)
+            )
         productoEncontrado = prod
         busquedaFinalizada = true
-        if (prod == null || prod.stock <= prod.stockMinimo) {
+        if (prod == null || prod.stock < prod.stockMinimo) {
             HapticFeedbackHelper.vibrarAlerta(context)
         } else {
             HapticFeedbackHelper.vibrarExito(context)
         }
+        if (prod == null) {
+            resultadoExterno = ResultadoProductoExterno.Cargando
+            resultadoExterno = externoRepo.consultarPorCodigo(codigo)
+        }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(20.dp)
-            .verticalScroll(rememberScrollState()),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Spacer(modifier = Modifier.height(16.dp))
-
-        Icon(
-            imageVector = Icons.Default.CheckCircle,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(64.dp)
-        )
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        Text(
-            text = "¡Código Capturado!",
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.primary
-        )
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        // Tarjeta con el código leído
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            BexTopBar(
+                titulo = "Resultado de Escaneo",
+                onVolver = onVolverMenu
+            )
+        }
+    ) { paddingValues ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(paddingValues)
+                .padding(horizontal = BexSpacing.lg, vertical = BexSpacing.sm)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(BexSpacing.md)
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically
+            // Tarjeta con el código capturado
+            BexCard(
+                containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
             ) {
-                Icon(
-                    imageVector = Icons.Default.QrCode,
-                    contentDescription = null,
-                    modifier = Modifier.size(36.dp),
-                    tint = MaterialTheme.colorScheme.primary
-                )
-                Spacer(modifier = Modifier.width(16.dp))
-                Column {
-                    Text(
-                        text = "Código de Barras Escaneado:",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(BexSpacing.lg),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.QrCode,
+                        contentDescription = null,
+                        modifier = Modifier.size(32.dp),
+                        tint = MaterialTheme.colorScheme.primary
                     )
-                    Text(
-                        text = codigo,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
+                    Spacer(modifier = Modifier.width(14.dp))
+                    Column {
+                        Text(
+                            text = "Código capturado",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f)
+                        )
+                        Text(
+                            text = codigo,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    }
                 }
             }
-        }
 
-        Spacer(modifier = Modifier.height(16.dp))
-
-        // Estado del producto en Room
-        if (busquedaFinalizada) {
-            val prod = productoEncontrado
-            if (prod != null) {
-                val esQuiebre = prod.stock <= prod.stockMinimo
-
-                ElevatedCard(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.elevatedCardColors(
-                        containerColor = if (esQuiebre) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.secondaryContainer
+            if (busquedaFinalizada) {
+                val prod = productoEncontrado
+                if (prod != null) {
+                    ProductoInfoCard(
+                        producto = prod,
+                        tituloSeccion = "Producto registrado en inventario"
                     )
-                ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+
+                    // Opción para enriquecer / contrastar ficha con la API externa Open Food Facts
+                    if (resultadoExterno is ResultadoProductoExterno.Inactivo) {
+                        OutlinedButton(
+                            onClick = { consultarApiExterna() },
+                            shape = BexShapes.medium,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(46.dp)
                         ) {
-                            Text(
-                                text = prod.nombre,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
+                            Icon(Icons.Default.Public, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Consultar referencia en Open Food Facts")
+                        }
+                    }
+                } else {
+                    BexCard(
+                        containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.5f),
+                        borderColor = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.35f)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(BexSpacing.lg),
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Info,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                                modifier = Modifier.size(22.dp)
                             )
-                            if (esQuiebre) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        imageVector = Icons.Default.Warning,
-                                        contentDescription = "Quiebre",
-                                        tint = MaterialTheme.colorScheme.error,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(4.dp))
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = "Código no registrado en catálogo local",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onTertiaryContainer
+                                )
+                                Text(
+                                    text = "Un Administrador debe dar de alta este SKU antes de registrar movimientos.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onTertiaryContainer
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Tarjeta de respuesta real de la API externa Open Food Facts
+                when (val ext = resultadoExterno) {
+                    ResultadoProductoExterno.Inactivo,
+                    is ResultadoProductoExterno.DuplicadoLocal -> Unit
+
+                    ResultadoProductoExterno.Cargando -> {
+                        BexCard {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(BexSpacing.lg),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(20.dp),
+                                    strokeWidth = 2.dp
+                                )
+                                Column {
                                     Text(
-                                        text = "Bajo Stock",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.error,
-                                        fontWeight = FontWeight.Bold
+                                        text = "Consultando catálogo global...",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Text(
+                                        text = "Open Food Facts API (world.openfoodfacts.org)",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 }
                             }
                         }
-
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(text = "Categoría: ${prod.categoria}", style = MaterialTheme.typography.bodySmall)
-                        Text(text = "Precio: $${prod.precio.toInt()}", style = MaterialTheme.typography.bodySmall)
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = "Stock Actual: ${prod.stock} unidades (Mínimo: ${prod.stockMinimo})",
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold
-                        )
                     }
-                }
-            } else {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Info,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onTertiaryContainer
-                        )
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column {
-                            Text(
-                                text = "Código no registrado en catálogo",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onTertiaryContainer
-                            )
-                            Text(
-                                text = "Este código aún no ha sido dado de alta en el inventario por el Encargado de Bodega.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onTertiaryContainer
-                            )
+
+                    is ResultadoProductoExterno.Encontrado -> {
+                        val info = ext.info
+                        BexCard(
+                            borderColor = MaterialTheme.colorScheme.secondary.copy(alpha = 0.4f)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(BexSpacing.lg),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.CloudDownload,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.secondary,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Text(
+                                            text = "Referencia externa",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.secondary
+                                        )
+                                    }
+                                    BexStatusBadge(
+                                        texto = "Open Food Facts",
+                                        tipo = BexBadgeType.SUCCESS
+                                    )
+                                }
+
+                                Text(
+                                    text = info.nombre,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold
+                                )
+
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                                BexInfoRow("Marca", info.marca)
+                                BexInfoRow("Categoría", info.categoria)
+                                BexInfoRow("Unidad / Contenido", info.unidadMedida)
+                                BexInfoRow("Código EAN", info.codigoBarras)
+                            }
+                        }
+                    }
+
+                    is ResultadoProductoExterno.NoEncontrado -> {
+                        BexCard {
+                            Row(
+                                modifier = Modifier.padding(BexSpacing.md),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Public,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Text(
+                                    text = "Sin coincidencia en Open Food Facts para el código ${ext.codigo}.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+
+                    is ResultadoProductoExterno.Error -> {
+                        BexCard(
+                            containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f),
+                            borderColor = MaterialTheme.colorScheme.error.copy(alpha = 0.35f)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(BexSpacing.md),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.ErrorOutline,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.error,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Text(
+                                        text = ext.mensaje,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onErrorContainer
+                                    )
+                                }
+                                OutlinedButton(
+                                    onClick = { consultarApiExterna() },
+                                    shape = BexShapes.small
+                                ) {
+                                    Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Reintentar consulta")
+                                }
+                            }
                         }
                     }
                 }
             }
-        }
 
-        Spacer(modifier = Modifier.height(28.dp))
+            Spacer(modifier = Modifier.height(BexSpacing.sm))
 
-        // Solo permitir registrar ajuste si el producto existe en el catálogo
-        if (productoEncontrado != null) {
-            Button(
-                onClick = { onAjustarStock(codigo) },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Icon(Icons.Default.EditCalendar, contentDescription = null)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Registrar Ajuste de Stock")
+            val prod = productoEncontrado
+            if (prod != null) {
+                when {
+                    perfil.puedeModificarStockDirecto() -> {
+                        BotonAccion(
+                            texto = "Modificar Stock",
+                            leadingIcon = { Icon(Icons.Default.Inventory2, contentDescription = null) },
+                            onClick = { onModificarStockDirecto(prod.id, sucursalActivaId) }
+                        )
+                    }
+                    perfil.puedeSolicitarMovimientos() -> {
+                        BotonAccion(
+                            texto = "Solicitar Movimiento de Stock",
+                            leadingIcon = { Icon(Icons.Default.EditCalendar, contentDescription = null) },
+                            onClick = { onAjustarStock(codigo) }
+                        )
+                    }
+                }
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
-        }
+            OutlinedButton(
+                onClick = onEscanearOtro,
+                shape = BexShapes.medium,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(BexDimensions.buttonHeight)
+            ) {
+                Icon(Icons.Default.QrCodeScanner, contentDescription = null)
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Escanear Otro Código")
+            }
 
-        OutlinedButton(
-            onClick = onEscanearOtro,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Icon(Icons.Default.QrCodeScanner, contentDescription = null)
-            Spacer(modifier = Modifier.width(8.dp))
-            Text("Escanear Otro Código")
-        }
+            OutlinedButton(
+                onClick = onVolverMenu,
+                shape = BexShapes.medium,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(BexDimensions.buttonHeight)
+            ) {
+                Text("Volver al Menú")
+            }
 
-        Spacer(modifier = Modifier.height(10.dp))
-
-        OutlinedButton(
-            onClick = onVolverMenu,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text("Volver al Menú")
+            Spacer(modifier = Modifier.height(BexSpacing.md))
         }
     }
 }

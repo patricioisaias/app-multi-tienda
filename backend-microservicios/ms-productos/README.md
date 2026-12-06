@@ -1,106 +1,54 @@
-# Microservicio 2 — Catálogo de Productos e Inventario
+# ms-productos — Catálogo, Categorías, Fotografías e Inventario por Sucursal
 
-Microservicio propio del proyecto **MultiTienda BexAI** (EFT `DSY1105`), desarrollado en **Spring Boot + Java 17** con **base de datos H2 persistente en archivo**.
+Microservicio Spring Boot (Java 17 + JPA + H2) en el puerto **`8082`**.
 
-- **Puerto:** `8082`
-- **URL base:** `http://localhost:8082/api/productos`
-- **Persistencia:** H2 en archivo (`./data/productos`), sobrevive al reinicio del PC.
-- **Tabla:** `productos` (la crea Hibernate automáticamente desde la entidad JPA).
+- **BD local:** `jdbc:h2:file:./data/productos` (`sa` / sin clave) · Consola: `http://localhost:8082/h2-console`
+- **Fotografías:** almacenadas en `./uploads/productos` (configurable en `app.uploads.dir`).
 
----
-
-## Requisitos
-
-- **JDK 17 o superior** (el proyecto compila con `java.version=17`).
-- **No necesitas instalar Maven**: el proyecto incluye el Maven Wrapper (`mvnw`).
-
----
-
-## Cómo ejecutar
-
-Desde la carpeta `backend-microservicios/ms-productos`:
+## Cómo ejecutar y probar
 
 ```powershell
-# Windows
+# Ejecutar servicio
 .\mvnw.cmd spring-boot:run
+
+# Ejecutar pruebas
+.\mvnw.cmd test
 ```
 
-```bash
-# Linux / macOS
-./mvnw spring-boot:run
-```
+## Endpoints REST
 
-Cuando aparezca `Tomcat started on port 8082`, el servicio está listo.
+### Catálogo de productos (`/api/productos`)
+| Método | Ruta | Descripción | Autorización (`X-User-Role`) |
+| :---: | :--- | :--- | :--- |
+| `GET` | `/api/productos` | Lista catálogo general de productos | Todos |
+| `GET` | `/api/productos/{id}` | Obtiene producto por ID | Todos |
+| `GET` | `/api/productos/codigo/{ean}` | Busca producto por código de barras | Todos |
+| `POST` | `/api/productos` | Crea un producto | Admin |
+| `PUT` | `/api/productos/{id}` | Edita metadatos/imagen del producto | Admin |
+| `PATCH` | `/api/productos/{id}/stock` | Actualiza stock directo | Bodega / Admin |
+| `DELETE` | `/api/productos/{id}` | Elimina producto e inventario asociado | Admin |
 
-> **Consola H2:** <http://localhost:8082/h2-console>
-> JDBC URL: `jdbc:h2:file:./data/productos` · Usuario: `sa` · Contraseña: (vacía)
+### Fotografías de productos
+| Método | Ruta | Descripción | Autorización |
+| :---: | :--- | :--- | :--- |
+| `POST` | `/api/productos/imagenes` | Sube fotografía (`multipart/form-data`, campo `archivo`, JPG/PNG/WEBP máx. 5 MB) | Admin |
+| `GET` | `/api/productos/imagenes/{nombreArchivo}` | Descarga la fotografía almacenada | Todos |
+| `DELETE` | `/api/productos/{id}/imagen` | Elimina la referencia y el archivo local del producto | Admin |
 
----
+### Inventario independiente por sucursal (`/api/sucursales` y `/api/inventario`)
+| Método | Ruta | Descripción | Autorización |
+| :---: | :--- | :--- | :--- |
+| `GET` | `/api/sucursales` | Lista sucursales oficiales (`Branch`) | Todos |
+| `GET` | `/api/inventario` | Lista consolidado global (`BranchInventory`) | Todos |
+| `GET` | `/api/inventario/sucursal/{branchId}` | Existencias exclusivas de una sucursal | Todos |
+| `GET` | `/api/inventario/producto/{productoId}` | Desglose de existencias de un producto por sucursal | Todos |
+| `PUT` | `/api/inventario/sucursal/{branchId}/producto/{productoId}` | Crea/actualiza stock y mínimo solo en esa sucursal | Bodega / Admin |
+| `POST` | `/api/inventario/transferencias` | Transfiere unidades entre dos sucursales en forma atómica | Bodega / Admin |
 
-## Endpoints CRUD
-
-| Método | Ruta | Descripción | Body |
-|---|---|---|---|
-| `GET` | `/api/productos` | Listar catálogo completo | — |
-| `GET` | `/api/productos/codigo/{ean}` | Buscar por código de barras | — |
-| `GET` | `/api/productos/{id}` | Obtener producto por id | — |
-| `POST` | `/api/productos` | Crear producto | JSON producto |
-| `PUT` | `/api/productos/{id}` | Editar producto | JSON producto |
-| `PATCH` | `/api/productos/{id}/stock` | Actualizar stock | `{ "stock": 42 }` |
-| `DELETE` | `/api/productos/{id}` | Eliminar producto | — |
-
-### Modelo `Producto`
-
-```json
-{
-  "id": 1,
-  "codigoBarras": "7801234567890",
-  "nombre": "Leche Entera 1L",
-  "categoria": "Lácteos",
-  "precio": 1290.0,
-  "stock": 24,
-  "stockMinimo": 10
-}
-```
-
-### Ejemplos rápidos (PowerShell)
-
-```powershell
-# Listar
-Invoke-RestMethod http://localhost:8082/api/productos
-
-# Buscar por código de barras
-Invoke-RestMethod http://localhost:8082/api/productos/codigo/7801234567890
-
-# Crear
-Invoke-RestMethod -Method Post -Uri http://localhost:8082/api/productos `
-  -ContentType "application/json" `
-  -Body '{"codigoBarras":"7800000000017","nombre":"Producto Nuevo","categoria":"General","precio":1990.0,"stock":10,"stockMinimo":3}'
-
-# Actualizar stock
-Invoke-RestMethod -Method Patch -Uri http://localhost:8082/api/productos/1/stock `
-  -ContentType "application/json" -Body '{"stock":50}'
-
-# Eliminar
-Invoke-RestMethod -Method Delete -Uri http://localhost:8082/api/productos/1
-```
-
----
-
-## Conexión desde la app Android
-
-En el emulador de Android Studio, `localhost` es el propio teléfono. Para llegar al PC donde corre el microservicio se usa:
-
-```
-http://10.0.2.2:8082/
-```
-
-En un teléfono físico conectado por cable USB, ejecuta `backend-microservicios/iniciar-microservicios.bat` (configura `adb reverse` automático para `http://127.0.0.1:8082/`). Alternativamente, por Wi-Fi usa la IP local del PC (por ejemplo `http://192.168.1.50:8082/`).
-
-> La app funciona **offline-first**: si este microservicio no está levantado, Retrofit falla de forma controlada y la app sigue operando contra Room.
-
----
-
-## Datos de prueba
-
-Al primer arranque, si la tabla `productos` está vacía, se cargan los mismos 6 productos de ejemplo que usa la app Android (`DataSeeder.java`).
+### Categorías (`/api/categorias`)
+| Método | Ruta | Descripción | Autorización |
+| :---: | :--- | :--- | :--- |
+| `GET` | `/api/categorias` | Lista categorías con conteo de productos | Todos |
+| `POST` | `/api/categorias` | Crea categoría (valida duplicados) | Admin |
+| `PUT` | `/api/categorias/{id}` | Edita categoría y actualiza productos en cascada | Admin |
+| `DELETE` | `/api/categorias/{id}?reasignarA={cat}` | Elimina categoría o reasigna productos antes de eliminar | Admin |

@@ -7,17 +7,22 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.QrCodeScanner
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -29,12 +34,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.multitienda.ui.components.BexCard
+import com.example.multitienda.ui.components.BexSectionHeader
+import com.example.multitienda.ui.components.BexTopBar
 import com.example.multitienda.ui.components.BotonAccion
 import com.example.multitienda.ui.components.CustomTextField
+import com.example.multitienda.ui.components.ProductoInfoCard
 import com.example.multitienda.ui.screens.scanner.ScannerScreen
+import com.example.multitienda.ui.theme.BexDimensions
+import com.example.multitienda.ui.theme.BexShapes
+import com.example.multitienda.ui.theme.BexSpacing
+import com.example.multitienda.util.BexFeedbackBus
 import com.example.multitienda.viewmodel.AjusteViewModel
 
 private data class AjustePendiente(
@@ -48,6 +62,7 @@ private data class AjustePendiente(
 fun FormularioAjusteScreen(
     codigoInicial: String = "",
     tienda: String = "",
+    solicitante: String = "",
     onAbrirScanner: () -> Unit = {},
     onAjusteConfirmado: (codigo: String, tipo: String, cantidad: Int, motivo: String) -> Unit,
     onVolver: () -> Unit,
@@ -66,8 +81,14 @@ fun FormularioAjusteScreen(
 
     val tipos = listOf("Entrada", "Salida", "Ajuste / Conteo")
 
+    // Consultar ficha del producto en la sucursal activa cada vez que cambia el código
+    LaunchedEffect(codigo, tienda) {
+        viewModel.buscarProductoPorCodigo(codigo, tienda)
+    }
+
     LaunchedEffect(estado.confirmado) {
         if (estado.confirmado) {
+            BexFeedbackBus.mostrarExito("Solicitud de movimiento enviada a Bodega.")
             viewModel.consumirConfirmado()
             ajustePendiente?.let { pendiente ->
                 onAjusteConfirmado(
@@ -95,158 +116,250 @@ fun FormularioAjusteScreen(
         return
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(16.dp)
-            .verticalScroll(rememberScrollState())
-    ) {
-        Text(
-            text = "Registrar Ajuste de Stock",
-            style = MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.primary
-        )
-        Text(
-            text = "Actualice existencias en la sucursal activa: $tienda",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Spacer(modifier = Modifier.height(16.dp))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            CustomTextField(
-                value = codigo,
-                onValueChange = {
-                    codigo = it
-                    errorCodigo = null
-                    viewModel.limpiarError()
-                },
-                label = "Código de Barras",
-                isError = errorCodigo != null,
-                errorMessage = errorCodigo,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                modifier = Modifier.weight(1f)
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            BexTopBar(
+                titulo = "Solicitar Movimiento",
+                subtitulo = tienda.ifBlank { "Envío a confirmación de Bodega" },
+                onVolver = onVolver
             )
-            Spacer(modifier = Modifier.width(8.dp))
-            OutlinedButton(
-                onClick = { mostrarEscaner = true },
-                modifier = Modifier.padding(top = 4.dp)
-            ) {
-                Icon(Icons.Default.QrCodeScanner, contentDescription = "Escanear")
-            }
         }
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        Text(
-            text = "Tipo de Movimiento:",
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurface
-        )
-        Spacer(modifier = Modifier.height(6.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) { paddingValues ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(paddingValues)
+                .imePadding()
+                .padding(horizontal = BexSpacing.lg, vertical = BexSpacing.sm)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(BexSpacing.md)
         ) {
-            tipos.forEach { tipo ->
-                FilterChip(
-                    selected = tipoMovimiento == tipo,
-                    onClick = {
-                        tipoMovimiento = tipo
-                        errorCantidad = null
-                        viewModel.limpiarError()
-                    },
-                    label = { Text(tipo) }
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        CustomTextField(
-            value = cantidad,
-            onValueChange = {
-                cantidad = it
-                errorCantidad = null
-                viewModel.limpiarError()
-            },
-            label = if (tipoMovimiento == "Ajuste / Conteo") "Nuevo Stock Contado" else "Cantidad a Registrar",
-            isError = errorCantidad != null,
-            errorMessage = errorCantidad,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
-        )
-
-        CustomTextField(
-            value = motivo,
-            onValueChange = {
-                motivo = it
-                viewModel.limpiarError()
-            },
-            label = "Motivo u Observación (Opcional)"
-        )
-
-        Spacer(modifier = Modifier.height(24.dp))
-
-        estado.error?.let { mensaje ->
-            Text(
-                text = mensaje,
-                color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.bodyMedium
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-        }
-
-        BotonAccion(
-            texto = "Confirmar Movimiento",
-            isLoading = estado.cargando,
-            onClick = {
-                var valido = true
-                if (codigo.isBlank()) {
-                    errorCodigo = "El código es obligatorio"
-                    valido = false
-                }
-                val cantInt = cantidad.toIntOrNull()
-                val esConteo = tipoMovimiento == "Ajuste / Conteo"
-                if (cantInt == null || (!esConteo && cantInt <= 0) || (esConteo && cantInt < 0)) {
-                    errorCantidad = if (esConteo) {
-                        "Ingrese una cantidad válida (0 o más)"
-                    } else {
-                        "Ingrese una cantidad válida mayor a 0"
+            BexCard {
+                Column(
+                    modifier = Modifier.padding(BexSpacing.lg),
+                    verticalArrangement = Arrangement.spacedBy(BexSpacing.sm)
+                ) {
+                    BexSectionHeader(
+                        titulo = "Producto a mover",
+                        subtitulo = "Escanea o ingresa el código de barras para ver su ficha"
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        CustomTextField(
+                            value = codigo,
+                            onValueChange = {
+                                codigo = it
+                                errorCodigo = null
+                                viewModel.limpiarError()
+                            },
+                            label = "Código de barras / SKU",
+                            isError = errorCodigo != null,
+                            errorMessage = errorCodigo,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.weight(1f)
+                        )
+                        Spacer(modifier = Modifier.width(BexSpacing.sm))
+                        OutlinedButton(
+                            onClick = { mostrarEscaner = true },
+                            shape = BexShapes.small,
+                            modifier = Modifier.height(54.dp)
+                        ) {
+                            Icon(Icons.Default.QrCodeScanner, contentDescription = "Escanear")
+                        }
                     }
-                    valido = false
+                }
+            }
+
+            // Ficha informativa del producto seleccionado (sin salir del formulario)
+            when {
+                estado.buscandoProducto -> {
+                    BexCard {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(BexSpacing.lg),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(BexSpacing.md)
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(20.dp),
+                                strokeWidth = 2.dp
+                            )
+                            Text(
+                                text = "Buscando producto en inventario...",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
                 }
 
-                if (valido) {
-                    val cantidadValida = cantInt ?: 0
-                    val motivoFinal = motivo.trim()
-                    ajustePendiente = AjustePendiente(
-                        codigo = codigo.trim(),
-                        tipo = tipoMovimiento,
-                        cantidad = cantidadValida,
-                        motivo = motivoFinal
+                estado.productoSeleccionado != null -> {
+                    ProductoInfoCard(
+                        producto = estado.productoSeleccionado!!,
+                        tituloSeccion = "Ficha del producto"
                     )
-                    viewModel.registrar(
-                        codigo = codigo.trim(),
-                        tipo = tipoMovimiento,
-                        cantidad = cantidadValida,
-                        motivo = motivoFinal,
-                        tienda = tienda
+                }
+
+                estado.codigoConsultado.length >= 3 -> {
+                    BexCard(
+                        containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.55f),
+                        borderColor = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.35f)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(BexSpacing.md),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(BexSpacing.sm)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Info,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Text(
+                                text = "No se encontró un producto con el código ${estado.codigoConsultado}.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onTertiaryContainer
+                            )
+                        }
+                    }
+                }
+            }
+
+            BexCard {
+                Column(
+                    modifier = Modifier.padding(BexSpacing.lg),
+                    verticalArrangement = Arrangement.spacedBy(BexSpacing.sm)
+                ) {
+                    Text(
+                        text = "Tipo de movimiento",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(BexSpacing.sm)
+                    ) {
+                        tipos.forEach { tipo ->
+                            FilterChip(
+                                selected = tipoMovimiento == tipo,
+                                onClick = {
+                                    tipoMovimiento = tipo
+                                    errorCantidad = null
+                                    viewModel.limpiarError()
+                                },
+                                label = {
+                                    Text(
+                                        text = tipo,
+                                        style = MaterialTheme.typography.labelMedium
+                                    )
+                                }
+                            )
+                        }
+                    }
+
+                    CustomTextField(
+                        value = cantidad,
+                        onValueChange = {
+                            cantidad = it
+                            errorCantidad = null
+                            viewModel.limpiarError()
+                        },
+                        label = if (tipoMovimiento == "Ajuste / Conteo") {
+                            "Nuevo stock contado"
+                        } else {
+                            "Cantidad a registrar"
+                        },
+                        isError = errorCantidad != null,
+                        errorMessage = errorCantidad,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                    )
+
+                    CustomTextField(
+                        value = motivo,
+                        onValueChange = {
+                            motivo = it
+                            viewModel.limpiarError()
+                        },
+                        label = "Motivo u observación (opcional)",
+                        imeAction = ImeAction.Done
                     )
                 }
             }
-        )
 
-        Spacer(modifier = Modifier.height(8.dp))
+            estado.error?.let { mensaje ->
+                BexCard(
+                    containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f),
+                    borderColor = MaterialTheme.colorScheme.error.copy(alpha = 0.4f)
+                ) {
+                    Text(
+                        text = mensaje,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.padding(BexSpacing.md)
+                    )
+                }
+            }
 
-        OutlinedButton(
-            onClick = onVolver,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text("Volver al Menú")
+            BotonAccion(
+                texto = "Enviar Solicitud a Bodega",
+                isLoading = estado.cargando,
+                onClick = {
+                    var valido = true
+                    if (codigo.isBlank()) {
+                        errorCodigo = "El código es obligatorio"
+                        valido = false
+                    }
+                    val cantInt = cantidad.toIntOrNull()
+                    val esConteo = tipoMovimiento == "Ajuste / Conteo"
+                    if (cantInt == null || (!esConteo && cantInt <= 0) || (esConteo && cantInt < 0)) {
+                        errorCantidad = if (esConteo) {
+                            "Ingrese una cantidad válida (0 o más)"
+                        } else {
+                            "Ingrese una cantidad válida mayor a 0"
+                        }
+                        valido = false
+                    }
+
+                    if (valido) {
+                        val cantidadValida = cantInt ?: 0
+                        val motivoFinal = motivo.trim()
+                        ajustePendiente = AjustePendiente(
+                            codigo = codigo.trim(),
+                            tipo = tipoMovimiento,
+                            cantidad = cantidadValida,
+                            motivo = motivoFinal
+                        )
+                        viewModel.registrar(
+                            codigo = codigo.trim(),
+                            tipo = tipoMovimiento,
+                            cantidad = cantidadValida,
+                            motivo = motivoFinal,
+                            tienda = tienda,
+                            solicitante = solicitante,
+                            requiereAprobacion = true
+                        )
+                    }
+                }
+            )
+
+            OutlinedButton(
+                onClick = onVolver,
+                shape = BexShapes.medium,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(BexDimensions.buttonHeight)
+            ) {
+                Text("Volver al Menú")
+            }
+
+            Spacer(modifier = Modifier.height(BexSpacing.md))
         }
     }
 }

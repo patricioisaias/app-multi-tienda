@@ -30,6 +30,9 @@ public class UsuarioEntity {
     @Column(nullable = false, length = 120)
     private String password;
 
+    @Column(nullable = false)
+    private boolean activo = true;
+
     public UsuarioEntity() {
     }
 
@@ -87,5 +90,13 @@ public class UsuarioEntity {
 
     public void setPassword(String password) {
         this.password = password;
+    }
+
+    public boolean isActivo() {
+        return activo;
+    }
+
+    public void setActivo(boolean activo) {
+        this.activo = activo;
     }
 }

@@ -14,6 +14,9 @@ object AppRoutes {
     const val SCANNER = "scanner"
     const val DASHBOARD = "dashboard"
     const val ADMIN_TIENDAS = "admin_tiendas"
+    const val ADMIN_USUARIOS = "admin_usuarios"
+    const val ADMIN_CATEGORIAS = "admin_categorias"
+    const val SOLICITUDES_BODEGA = "solicitudes_bodega"
     const val EXPORTAR_REPORTES = "exportar_reportes"
     const val DIFERENCIAS_STOCK = "diferencias_stock"
 

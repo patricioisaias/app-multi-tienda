@@ -14,6 +14,7 @@ sealed class ResultadoAutenticacion {
     data class Exito(val usuario: Usuario) : ResultadoAutenticacion()
     data object UsuarioNoRegistrado : ResultadoAutenticacion()
     data object PasswordIncorrecta : ResultadoAutenticacion()
+    data object CuentaDesactivada : ResultadoAutenticacion()
 }
 
 /**
@@ -79,6 +80,8 @@ class UsuarioRepository(
                     dao.guardarOActualizar(usuarioSincronizado)
                     return ResultadoAutenticacion.Exito(usuarioSincronizado)
                 }
+            } else if (respuesta.code() == 403) {
+                return ResultadoAutenticacion.CuentaDesactivada
             } else if (respuesta.code() == 401) {
                 val local = dao.obtenerPorEmail(emailLimpio)
                 return if (local == null) {
@@ -93,6 +96,10 @@ class UsuarioRepository(
 
         val cuentaLocal = dao.obtenerPorEmail(emailLimpio)
             ?: return ResultadoAutenticacion.UsuarioNoRegistrado
+
+        if (!cuentaLocal.activo) {
+            return ResultadoAutenticacion.CuentaDesactivada
+        }
 
         return if (cuentaLocal.password == passwordLimpia) {
             ResultadoAutenticacion.Exito(cuentaLocal)
@@ -184,11 +191,12 @@ class UsuarioRepository(
                     it.rol.equals(rolOriginal.trim(), ignoreCase = true)
             }
             coincidentes.forEach { remoto ->
-                api.actualizarPerfil(
+                // Endpoint seguro de edición propia: nunca altera el rol
+                api.actualizarMiPerfil(
                     id = remoto.id,
                     request = ActualizarPerfilRequestDto(
                         nombre = nuevoNombre.trim(),
-                        rol = nuevoRol.trim(),
+                        rol = rolOriginal.trim(),
                         puesto = nuevoPuesto.trim(),
                         nuevaPassword = nuevaPassword
                     )
@@ -199,6 +207,107 @@ class UsuarioRepository(
         }
 
         return actualizadoLocal
+    }
+
+    /**
+     * Desactivación lógica (soft delete) de un usuario en Room y MS-1 (`DELETE /api/usuarios/{id}`).
+     * Preserva el historial de movimientos y auditorías asociadas al usuario.
+     */
+    suspend fun desactivarUsuario(email: String): Boolean {
+        val emailLimpio = email.trim().lowercase()
+        val desactivadoLocal = dao.desactivarPorEmail(emailLimpio) > 0
+
+        try {
+            val resp = api.obtenerUsuarioPorEmail(emailLimpio)
+            val remoto = resp.body()
+            if (resp.isSuccessful && remoto != null) {
+                api.eliminarUsuario(remoto.id)
+            }
+        } catch (_: Exception) {
+            // Modo Offline-First: queda desactivado en Room
+        }
+
+        return desactivadoLocal
+    }
+
+    suspend fun contarAdminsActivos(): Int = dao.contarAdminsActivos()
+
+    /**
+     * Actualiza un usuario específico por su correo (usado por el rol Administrador)
+     * y sincroniza los cambios con MS-1 (`PUT /api/usuarios/{id}`).
+     */
+    suspend fun actualizarUsuarioPorEmail(
+        email: String,
+        nuevoNombre: String,
+        nuevoPuesto: String,
+        nuevoRol: String,
+        nuevaPassword: String?
+    ): Boolean {
+        val emailLimpio = email.trim().lowercase()
+        val actualizadoLocal = dao.actualizarPorEmail(
+            email = emailLimpio,
+            nuevoNombre = nuevoNombre.trim(),
+            nuevoPuesto = nuevoPuesto.trim(),
+            nuevoRol = nuevoRol.trim(),
+            nuevaPassword = nuevaPassword?.trim()?.takeIf { it.isNotEmpty() }
+        ) > 0
+
+        try {
+            val respuesta = api.obtenerUsuarioPorEmail(emailLimpio)
+            val remoto = respuesta.body()
+            if (respuesta.isSuccessful && remoto != null) {
+                api.actualizarPerfil(
+                    id = remoto.id,
+                    request = ActualizarPerfilRequestDto(
+                        nombre = nuevoNombre.trim(),
+                        rol = nuevoRol.trim(),
+                        puesto = nuevoPuesto.trim(),
+                        nuevaPassword = nuevaPassword?.trim()?.takeIf { it.isNotEmpty() }
+                    )
+                )
+            }
+        } catch (_: Exception) {
+            // Modo Offline-First: los cambios ya quedaron persistidos en Room
+        }
+
+        return actualizadoLocal
+    }
+
+    /**
+     * Trae la lista de usuarios desde MS-1 (`GET /api/usuarios`) y actualiza la caché local Room
+     * sin perder las contraseñas guardadas localmente.
+     */
+    suspend fun sincronizarDesdeServidor() {
+        try {
+            val respuesta = api.listarUsuarios()
+            if (respuesta.isSuccessful) {
+                respuesta.body().orEmpty().forEach { remoto ->
+                    val emailLimpio = remoto.email.trim().lowercase()
+                    val existente = dao.obtenerPorEmail(emailLimpio)
+                    if (existente != null) {
+                        dao.actualizarPorEmail(
+                            email = emailLimpio,
+                            nuevoNombre = remoto.nombre,
+                            nuevoPuesto = remoto.puesto,
+                            nuevoRol = remoto.rol,
+                            nuevaPassword = null
+                        )
+                    } else {
+                        dao.guardarOActualizar(
+                            Usuario(
+                                email = emailLimpio,
+                                nombre = remoto.nombre,
+                                puesto = remoto.puesto,
+                                rol = remoto.rol,
+                                password = "1234"
+                            )
+                        )
+                    }
+                }
+            }
+        } catch (_: Exception) {
+            // Modo Offline-First: continúa usando la tabla local Room
+        }
     }
 
     /**
@@ -236,8 +345,8 @@ class UsuarioRepository(
             Usuario(
                 email = "test4@bexai.cl",
                 nombre = "Sofía Morales",
-                puesto = "Auditor de Calidad",
-                rol = "Auditor",
+                puesto = "Administrador",
+                rol = "Admin",
                 password = "1234"
             ),
             Usuario(
@@ -262,10 +371,10 @@ class UsuarioRepository(
                 password = "1234"
             ),
             Usuario(
-                email = "auditor@bexai.cl",
+                email = "admin@bexai.cl",
                 nombre = "Sofía Morales",
-                puesto = "Auditor de Calidad",
-                rol = "Auditor",
+                puesto = "Administrador",
+                rol = "Admin",
                 password = "1234"
             )
         )

@@ -4,8 +4,10 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.multitienda.data.local.AppDatabase
+import com.example.multitienda.data.repository.InventarioSucursalRepository
 import com.example.multitienda.data.repository.MovimientoRepository
 import com.example.multitienda.data.repository.ProductoRepository
+import com.example.multitienda.modelo.Branch
 import com.example.multitienda.modelo.Movimiento
 import com.example.multitienda.modelo.Producto
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,17 +26,38 @@ data class ReposicionUiState(
     val mensajeError: String? = null
 )
 
-class ReposicionViewModel(application: Application) : AndroidViewModel(application) {
+class ReposicionViewModel @JvmOverloads constructor(
+    application: Application,
+    private val productoRepo: ProductoRepository = ProductoRepository(
+        AppDatabase.getDatabase(application).productoDAO()
+    ),
+    private val movimientoRepo: MovimientoRepository = MovimientoRepository(
+        AppDatabase.getDatabase(application).movimientoDAO()
+    ),
+    private val inventarioSucursalRepo: InventarioSucursalRepository? = null
+) : AndroidViewModel(application) {
 
-    private val productoRepo = ProductoRepository(AppDatabase.getDatabase(application).productoDAO())
-    private val movimientoRepo = MovimientoRepository(AppDatabase.getDatabase(application).movimientoDAO())
+    private val inventarioRepoReal: InventarioSucursalRepository? by lazy {
+        inventarioSucursalRepo ?: runCatching {
+            val dbPath = getApplication<Application>().getDatabasePath("base_productos")?.absolutePath
+            if (dbPath.isNullOrBlank()) return@runCatching null
+            val db = AppDatabase.getDatabase(getApplication())
+            InventarioSucursalRepository(db.branchDAO(), db.branchInventoryDAO(), db.productoDAO())
+        }.getOrNull()
+    }
 
     private val _estado = MutableStateFlow(ReposicionUiState())
     val estado: StateFlow<ReposicionUiState> = _estado.asStateFlow()
 
-    fun cargarProducto(id: Int) {
+    fun cargarProducto(id: Int, tiendaActiva: String? = null) {
         viewModelScope.launch {
-            val prod = productoRepo.obtenerPorId(id)
+            val branchId = tiendaActiva?.takeIf { it.isNotBlank() }?.let { Branch.resolverIdDesdeNombre(it) }
+            val prod = if (branchId != null) {
+                inventarioRepoReal?.obtenerDetalle(id, branchId)?.aProductoDeSucursal()
+                    ?: productoRepo.obtenerPorId(id)?.copy(sucursal = Branch.resolverNombreDesdeId(branchId))
+            } else {
+                productoRepo.obtenerPorId(id)
+            }
             _estado.update { it.copy(producto = prod) }
         }
     }
@@ -47,7 +70,12 @@ class ReposicionViewModel(application: Application) : AndroidViewModel(applicati
         _estado.update { it.copy(motivo = nuevoMotivo) }
     }
 
-    fun confirmarReposicion(tienda: String, onExito: () -> Unit) {
+    fun confirmarReposicion(
+        tienda: String,
+        solicitante: String = "",
+        requiereAprobacion: Boolean = true,
+        onExito: () -> Unit
+    ) {
         val prod = _estado.value.producto ?: return
         val errorCantidad = validarCantidad(_estado.value.cantidad)
         if (errorCantidad != null) {
@@ -65,7 +93,9 @@ class ReposicionViewModel(application: Application) : AndroidViewModel(applicati
                     motivo = _estado.value.motivo,
                     tienda = tienda,
                     productoRepo = productoRepo,
-                    movimientoRepo = movimientoRepo
+                    movimientoRepo = movimientoRepo,
+                    solicitante = solicitante,
+                    requiereAprobacion = requiereAprobacion
                 )
 
                 _estado.update { it.copy(cargando = false, confirmada = true) }
@@ -100,18 +130,36 @@ class ReposicionViewModel(application: Application) : AndroidViewModel(applicati
             tienda: String,
             productoRepo: ProductoRepository,
             movimientoRepo: MovimientoRepository,
-            fechaMillis: Long = System.currentTimeMillis()
+            fechaMillis: Long = System.currentTimeMillis(),
+            solicitante: String = "",
+            requiereAprobacion: Boolean = true
         ): Int {
+            val branchId = Branch.resolverIdDesdeNombre(tienda.ifBlank { TIENDA_DEFECTO })
+            val branchNombre = Branch.resolverNombreDesdeId(branchId)
             movimientoRepo.registrar(
                 Movimiento(
                     codigoBarras = producto.codigoBarras,
+                    productoNombre = producto.nombre,
                     tipo = TIPO_MOVIMIENTO_REPOSICION,
                     cantidad = cantidad,
+                    stockAnterior = producto.stock,
+                    stockNuevo = if (requiereAprobacion) producto.stock else producto.stock + cantidad,
                     motivo = motivo.trim(),
-                    tienda = tienda.ifBlank { TIENDA_DEFECTO },
-                    fechaMillis = fechaMillis
+                    sucursalId = branchId,
+                    tienda = branchNombre,
+                    fechaMillis = fechaMillis,
+                    estado = if (requiereAprobacion) {
+                        Movimiento.ESTADO_PENDIENTE
+                    } else {
+                        Movimiento.ESTADO_ACREDITADO
+                    },
+                    solicitante = solicitante.trim(),
+                    cantidadSolicitada = cantidad
                 )
             )
+            if (requiereAprobacion) {
+                return producto.stock
+            }
             val nuevoStock = producto.stock + cantidad
             productoRepo.actualizarStock(producto.id, nuevoStock)
             return nuevoStock

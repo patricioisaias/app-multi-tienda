@@ -8,10 +8,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
 /**
- * Entidad JPA del catálogo de productos (Microservicio 2 - Fase 3).
- *
- * Los nombres de los campos coinciden con la entidad Room de la app Android
- * (codigoBarras, stockMinimo) para que Retrofit los mapee sin conversiones.
+ * Entidad JPA del catálogo de productos (Microservicio 2).
  */
 @Entity
 @Table(name = "productos")
@@ -27,6 +24,9 @@ public class Producto {
     @Column(nullable = false, length = 120)
     private String nombre;
 
+    @Column(length = 80)
+    private String marca = "";
+
     @Column(nullable = false, length = 60)
     private String categoria;
 
@@ -39,17 +39,29 @@ public class Producto {
     @Column(name = "stock_minimo", nullable = false)
     private Integer stockMinimo;
 
+    @Column(nullable = false, length = 80)
+    private String sucursal = "Bodega Pudahuel (Central)";
+
+    @Column(name = "imagen_url", length = 500)
+    private String imagenUrl;
+
     public Producto() {
     }
 
     public Producto(String codigoBarras, String nombre, String categoria,
                     Double precio, Integer stock, Integer stockMinimo) {
+        this(codigoBarras, nombre, categoria, precio, stock, stockMinimo, "Bodega Pudahuel (Central)");
+    }
+
+    public Producto(String codigoBarras, String nombre, String categoria,
+                    Double precio, Integer stock, Integer stockMinimo, String sucursal) {
         this.codigoBarras = codigoBarras;
         this.nombre = nombre;
         this.categoria = categoria;
         this.precio = precio;
         this.stock = stock;
         this.stockMinimo = stockMinimo;
+        this.sucursal = (sucursal == null || sucursal.isBlank()) ? "Bodega Pudahuel (Central)" : sucursal;
     }
 
     public Long getId() {
@@ -74,6 +86,14 @@ public class Producto {
 
     public void setNombre(String nombre) {
         this.nombre = nombre;
+    }
+
+    public String getMarca() {
+        return marca;
+    }
+
+    public void setMarca(String marca) {
+        this.marca = marca == null ? "" : marca.trim();
     }
 
     public String getCategoria() {
@@ -106,5 +126,21 @@ public class Producto {
 
     public void setStockMinimo(Integer stockMinimo) {
         this.stockMinimo = stockMinimo;
+    }
+
+    public String getSucursal() {
+        return sucursal;
+    }
+
+    public void setSucursal(String sucursal) {
+        this.sucursal = (sucursal == null || sucursal.isBlank()) ? "Bodega Pudahuel (Central)" : sucursal;
+    }
+
+    public String getImagenUrl() {
+        return imagenUrl;
+    }
+
+    public void setImagenUrl(String imagenUrl) {
+        this.imagenUrl = (imagenUrl == null || imagenUrl.isBlank()) ? null : imagenUrl.trim();
     }
 }

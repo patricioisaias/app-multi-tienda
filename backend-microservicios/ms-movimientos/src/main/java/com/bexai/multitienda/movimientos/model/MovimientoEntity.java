@@ -18,11 +18,23 @@ public class MovimientoEntity {
     @Column(nullable = false, length = 64)
     private String codigoBarras;
 
+    @Column(length = 120)
+    private String productoNombre = "";
+
     @Column(nullable = false, length = 64)
     private String tipo;
 
     @Column(nullable = false)
     private Integer cantidad;
+
+    @Column
+    private Integer stockAnterior;
+
+    @Column
+    private Integer stockNuevo;
+
+    @Column
+    private Integer diferencia;
 
     @Column(length = 255)
     private String motivo;
@@ -32,6 +44,15 @@ public class MovimientoEntity {
 
     @Column(nullable = false)
     private Long fechaMillis;
+
+    @Column(nullable = false, length = 32)
+    private String estado = "ACREDITADO";
+
+    @Column(length = 120)
+    private String solicitante = "";
+
+    @Column(length = 120)
+    private String aprobadoPor = "";
 
     public MovimientoEntity() {
     }
@@ -106,6 +127,62 @@ public class MovimientoEntity {
 
     public void setFechaMillis(Long fechaMillis) {
         this.fechaMillis = fechaMillis;
+    }
+
+    public String getEstado() {
+        return estado;
+    }
+
+    public void setEstado(String estado) {
+        this.estado = estado;
+    }
+
+    public String getSolicitante() {
+        return solicitante;
+    }
+
+    public void setSolicitante(String solicitante) {
+        this.solicitante = solicitante;
+    }
+
+    public String getAprobadoPor() {
+        return aprobadoPor;
+    }
+
+    public void setAprobadoPor(String aprobadoPor) {
+        this.aprobadoPor = aprobadoPor;
+    }
+
+    public String getProductoNombre() {
+        return productoNombre;
+    }
+
+    public void setProductoNombre(String productoNombre) {
+        this.productoNombre = productoNombre;
+    }
+
+    public Integer getStockAnterior() {
+        return stockAnterior;
+    }
+
+    public void setStockAnterior(Integer stockAnterior) {
+        this.stockAnterior = stockAnterior;
+    }
+
+    public Integer getStockNuevo() {
+        return stockNuevo;
+    }
+
+    public void setStockNuevo(Integer stockNuevo) {
+        this.stockNuevo = stockNuevo;
+    }
+
+    public Integer getDiferencia() {
+        return diferencia;
+    }
+
+    public void setDiferencia(Integer diferencia) {
+        this.diferencia = diferencia;
     }
 }
 

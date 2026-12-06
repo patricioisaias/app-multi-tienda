@@ -33,7 +33,7 @@ public class UsuarioTiendaService {
     // =========================================================================
 
     public List<UsuarioResponse> listarUsuarios() {
-        return usuarioRepository.findAll()
+        return usuarioRepository.findByActivoTrueOrderByNombreAsc()
                 .stream()
                 .map(UsuarioResponse::desdeEntidad)
                 .toList();
@@ -41,13 +41,15 @@ public class UsuarioTiendaService {
 
     public UsuarioResponse obtenerUsuarioPorId(Long id) {
         UsuarioEntity usuario = usuarioRepository.findById(id)
+                .filter(UsuarioEntity::isActivo)
                 .orElseThrow(() -> new NoSuchElementException("Usuario no encontrado con id: " + id));
         return UsuarioResponse.desdeEntidad(usuario);
     }
 
     public UsuarioResponse obtenerUsuarioPorEmail(String email) {
         UsuarioEntity usuario = usuarioRepository.findByEmailIgnoreCase(email.trim())
-                .orElseThrow(() -> new NoSuchElementException("No existe un usuario con correo: " + email));
+                .filter(UsuarioEntity::isActivo)
+                .orElseThrow(() -> new NoSuchElementException("No existe un usuario activo con correo: " + email));
         return UsuarioResponse.desdeEntidad(usuario);
     }
 
@@ -58,6 +60,10 @@ public class UsuarioTiendaService {
         UsuarioEntity usuario = usuarioRepository.findByEmailIgnoreCase(emailLimpio)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Usuario no registrado"));
 
+        if (!usuario.isActivo()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Esta cuenta fue desactivada por un Administrador");
+        }
+
         if (!usuario.getPassword().equals(passwordLimpia)) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Contrasena incorrecta");
         }
@@ -66,7 +72,9 @@ public class UsuarioTiendaService {
     }
 
     @Transactional
-    public UsuarioResponse registrarUsuario(RegistroUsuarioRequest request) {
+    public UsuarioResponse registrarUsuario(RegistroUsuarioRequest request, String rolSolicitante) {
+        exigirAdminSiHeaderPresente(rolSolicitante, "Solo un Administrador puede registrar nuevos usuarios.");
+
         String emailLimpio = request.getEmail().trim().toLowerCase();
 
         if (usuarioRepository.existsByEmailIgnoreCase(emailLimpio)) {
@@ -88,6 +96,7 @@ public class UsuarioTiendaService {
                 rolNormalizado,
                 request.getPassword().trim()
         );
+        nuevo.setActivo(true);
 
         return UsuarioResponse.desdeEntidad(usuarioRepository.save(nuevo));
     }
@@ -97,43 +106,118 @@ public class UsuarioTiendaService {
         String emailLimpio = request.getEmail().trim().toLowerCase();
 
         UsuarioEntity usuario = usuarioRepository.findByEmailIgnoreCase(emailLimpio)
-                .orElseThrow(() -> new NoSuchElementException("No existe una cuenta registrada con el correo: " + emailLimpio));
+                .filter(UsuarioEntity::isActivo)
+                .orElseThrow(() -> new NoSuchElementException("No existe una cuenta activa registrada con el correo: " + emailLimpio));
 
         usuario.setPassword(request.getNuevaPassword().trim());
         return UsuarioResponse.desdeEntidad(usuarioRepository.save(usuario));
     }
 
+    /**
+     * Edicion del perfil personal: solo permite actualizar nombre y contrasena.
+     * Ignora cualquier intento de modificar el rol o puesto.
+     */
     @Transactional
-    public UsuarioResponse actualizarPerfil(Long id, ActualizarPerfilRequest request) {
+    public UsuarioResponse actualizarMiPerfil(Long id, ActualizarPerfilRequest request) {
         UsuarioEntity usuario = usuarioRepository.findById(id)
+                .filter(UsuarioEntity::isActivo)
                 .orElseThrow(() -> new NoSuchElementException("Usuario no encontrado con id: " + id));
 
-        String rolNormalizado = normalizarRol(request.getRol());
-        String puestoFinal = (request.getPuesto() != null && !request.getPuesto().isBlank())
-                ? request.getPuesto().trim()
-                : resolverPuestoPorRol(rolNormalizado);
+        usuario.setNombre(request.getNombre().trim());
+        aplicarPasswordOpcional(usuario, request.getNuevaPassword());
+        return UsuarioResponse.desdeEntidad(usuarioRepository.save(usuario));
+    }
+
+    @Transactional
+    public UsuarioResponse actualizarPerfil(
+            Long id,
+            ActualizarPerfilRequest request,
+            String rolSolicitante,
+            String emailSolicitante
+    ) {
+        UsuarioEntity usuario = usuarioRepository.findById(id)
+                .filter(UsuarioEntity::isActivo)
+                .orElseThrow(() -> new NoSuchElementException("Usuario no encontrado con id: " + id));
+
+        String rolSolicitado = normalizarRol(request.getRol());
+        boolean intentaCambiarRol = !rolSolicitado.equalsIgnoreCase(usuario.getRol());
+
+        // Proteccion 1: solo un Administrador puede cambiar roles
+        if (intentaCambiarRol) {
+            exigirAdminSiHeaderPresente(rolSolicitante, "No tienes permisos para cambiar roles de usuario.");
+        }
+
+        // Proteccion 2: nadie (ni siquiera un Admin) puede modificar su propio rol
+        boolean esCuentaPropia = emailSolicitante != null
+                && !emailSolicitante.isBlank()
+                && usuario.getEmail().equalsIgnoreCase(emailSolicitante.trim());
+        if (esCuentaPropia && intentaCambiarRol) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "No puedes modificar tu propio rol desde la aplicacion."
+            );
+        }
+
+        // Proteccion 3: impedir dejar el sistema sin administradores activos
+        if (intentaCambiarRol
+                && "Admin".equalsIgnoreCase(usuario.getRol())
+                && usuarioRepository.countByActivoTrueAndRolIgnoreCase("Admin") <= 1) {
+            throw new IllegalArgumentException("Debe mantenerse al menos un Administrador activo en el sistema.");
+        }
+
+        String rolFinal = intentaCambiarRol ? rolSolicitado : usuario.getRol();
+        String puestoFinal = intentaCambiarRol
+                ? resolverPuestoPorRol(rolFinal)
+                : usuario.getPuesto();
 
         usuario.setNombre(request.getNombre().trim());
-        usuario.setRol(rolNormalizado);
+        usuario.setRol(rolFinal);
         usuario.setPuesto(puestoFinal);
+        aplicarPasswordOpcional(usuario, request.getNuevaPassword());
 
-        if (request.getNuevaPassword() != null && !request.getNuevaPassword().isBlank()) {
-            String nuevaClave = request.getNuevaPassword().trim();
+        return UsuarioResponse.desdeEntidad(usuarioRepository.save(usuario));
+    }
+
+    /**
+     * Desactivacion logica (soft delete): marca activo = false para preservar historial y auditoria.
+     */
+    @Transactional
+    public void eliminarUsuario(Long id, String rolSolicitante, String emailSolicitante) {
+        exigirAdminSiHeaderPresente(rolSolicitante, "Solo un Administrador puede desactivar usuarios.");
+
+        UsuarioEntity usuario = usuarioRepository.findById(id)
+                .filter(UsuarioEntity::isActivo)
+                .orElseThrow(() -> new NoSuchElementException("Usuario no encontrado con id: " + id));
+
+        if (emailSolicitante != null && !emailSolicitante.isBlank()
+                && usuario.getEmail().equalsIgnoreCase(emailSolicitante.trim())) {
+            throw new IllegalArgumentException("No puedes desactivar tu propia cuenta.");
+        }
+
+        if ("Admin".equalsIgnoreCase(usuario.getRol())
+                && usuarioRepository.countByActivoTrueAndRolIgnoreCase("Admin") <= 1) {
+            throw new IllegalArgumentException("No se puede desactivar el unico Administrador activo.");
+        }
+
+        usuario.setActivo(false);
+        usuarioRepository.save(usuario);
+    }
+
+    private void aplicarPasswordOpcional(UsuarioEntity usuario, String nuevaPassword) {
+        if (nuevaPassword != null && !nuevaPassword.isBlank()) {
+            String nuevaClave = nuevaPassword.trim();
             if (nuevaClave.length() < 4) {
                 throw new IllegalArgumentException("La nueva contrasena debe tener minimo 4 caracteres");
             }
             usuario.setPassword(nuevaClave);
         }
-
-        return UsuarioResponse.desdeEntidad(usuarioRepository.save(usuario));
     }
 
-    @Transactional
-    public void eliminarUsuario(Long id) {
-        if (!usuarioRepository.existsById(id)) {
-            throw new NoSuchElementException("Usuario no encontrado con id: " + id);
+    private void exigirAdminSiHeaderPresente(String rolSolicitante, String mensaje) {
+        if (rolSolicitante != null && !rolSolicitante.isBlank()
+                && !rolSolicitante.trim().toLowerCase().contains("admin")) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, mensaje);
         }
-        usuarioRepository.deleteById(id);
     }
 
     // =========================================================================
@@ -174,7 +258,6 @@ public class UsuarioTiendaService {
 
         boolean nuevoEstado = Boolean.TRUE.equals(request.getHabilitada());
 
-        // Regla de negocio: impedir desactivar la ultima sucursal habilitada
         if (tienda.isHabilitada() && !nuevoEstado && tiendaRepository.countByHabilitadaTrue() <= 1) {
             throw new IllegalArgumentException("Debe mantener al menos una sucursal habilitada para operar.");
         }
@@ -205,7 +288,7 @@ public class UsuarioTiendaService {
     }
 
     // =========================================================================
-    // UTILIDADES DE ROLES (Consistente con PerfilAcceso.kt en Android)
+    // UTILIDADES DE ROLES
     // =========================================================================
 
     private String normalizarRol(String rolRaw) {
@@ -213,8 +296,8 @@ public class UsuarioTiendaService {
         if (limpio.toLowerCase().contains("geren")) {
             return "Gerencial";
         }
-        if (limpio.toLowerCase().contains("audit")) {
-            return "Auditor";
+        if (limpio.toLowerCase().contains("admin")) {
+            return "Admin";
         }
         if (limpio.toLowerCase().contains("bodeg")) {
             return "Bodega";
@@ -225,7 +308,7 @@ public class UsuarioTiendaService {
     private String resolverPuestoPorRol(String rolNormalizado) {
         return switch (rolNormalizado) {
             case "Gerencial" -> "Gerencial";
-            case "Auditor" -> "Auditor de Calidad";
+            case "Admin" -> "Administrador";
             case "Bodega" -> "Encargado de Bodega";
             default -> "Operador de Terreno";
         };

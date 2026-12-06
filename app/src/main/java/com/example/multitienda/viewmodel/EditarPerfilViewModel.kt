@@ -28,14 +28,17 @@ data class EditarPerfilUiState(
 )
 
 /**
- * ViewModel dedicado a la modificación del perfil del usuario activo (Fase 2 - Angelo).
- * Valida cambios de nombre, rol polimórfico y cambio opcional de contraseña.
+ * ViewModel para editar el perfil personal del usuario activo.
+ * Por seguridad, el rol propio es inmutable desde Mi Perfil: únicamente permite
+ * actualizar nombre y contraseña opcional (la asignación de roles es exclusiva
+ * del panel de Administración de Usuarios).
  */
-class EditarPerfilViewModel(application: Application) : AndroidViewModel(application) {
-
-    private val usuarioRepository = UsuarioRepository(
+class EditarPerfilViewModel @JvmOverloads constructor(
+    application: Application,
+    private val usuarioRepository: UsuarioRepository = UsuarioRepository(
         AppDatabase.getDatabase(application).usuarioDAO()
     )
+) : AndroidViewModel(application) {
 
     private val _state = MutableStateFlow(EditarPerfilUiState())
     val state: StateFlow<EditarPerfilUiState> = _state.asStateFlow()
@@ -60,8 +63,10 @@ class EditarPerfilViewModel(application: Application) : AndroidViewModel(applica
         _state.update { it.copy(nombre = valor, errorNombre = null) }
     }
 
+    /** Protegido: ningún usuario puede modificar su propio rol desde Mi Perfil. */
+    @Suppress("UNUSED_PARAMETER")
     fun onRolChange(rol: String) {
-        _state.update { it.copy(rolSeleccionado = rol) }
+        // No-op intencional por seguridad: se conserva siempre el rol original asignado
     }
 
     fun onNuevaPasswordChange(valor: String) {
@@ -134,19 +139,19 @@ class EditarPerfilViewModel(application: Application) : AndroidViewModel(applica
 
         viewModelScope.launch {
             delay(300.milliseconds)
-            val perfilNuevo = PerfilAcceso.desdeRol(s.rolSeleccionado)
+            // Se mantiene estrictamente el rol original (protección de rol propio)
+            val perfilFijo = PerfilAcceso.desdeRol(rolOriginal.ifBlank { s.rolSeleccionado })
 
-            // Persistir los cambios en la tabla Room "usuarios"
             persistirPerfil(
                 nuevoNombre = nombreLimpio,
-                perfilNuevo = perfilNuevo,
+                perfil = perfilFijo,
                 nuevaPassword = if (intentaCambiarPass) nuevaPass else null
             )
 
             nombreOriginal = nombreLimpio
-            rolOriginal = perfilNuevo.codigoRol
+            rolOriginal = perfilFijo.codigoRol
 
-            onPerfilActualizado(nombreLimpio, perfilNuevo.tituloPuesto)
+            onPerfilActualizado(nombreLimpio, perfilFijo.tituloPuesto)
 
             val detallePass = if (intentaCambiarPass) "\n• Contraseña actualizada correctamente." else ""
             _state.update {
@@ -155,7 +160,8 @@ class EditarPerfilViewModel(application: Application) : AndroidViewModel(applica
                     guardadoExitoso = true,
                     nuevaPassword = "",
                     confirmarPassword = "",
-                    mensajeResumen = "Perfil actualizado para $nombreLimpio.\n• Rol activo: ${perfilNuevo.tituloPuesto} (Nivel ${perfilNuevo.nivelAcceso}).$detallePass"
+                    rolSeleccionado = perfilFijo.codigoRol,
+                    mensajeResumen = "Perfil actualizado para $nombreLimpio.$detallePass"
                 )
             }
         }
@@ -163,7 +169,7 @@ class EditarPerfilViewModel(application: Application) : AndroidViewModel(applica
 
     private suspend fun persistirPerfil(
         nuevoNombre: String,
-        perfilNuevo: PerfilAcceso,
+        perfil: PerfilAcceso,
         nuevaPassword: String?
     ) {
         try {
@@ -171,8 +177,8 @@ class EditarPerfilViewModel(application: Application) : AndroidViewModel(applica
                 nombreOriginal = nombreOriginal,
                 rolOriginal = rolOriginal,
                 nuevoNombre = nuevoNombre,
-                nuevoPuesto = perfilNuevo.tituloPuesto,
-                nuevoRol = perfilNuevo.codigoRol,
+                nuevoPuesto = perfil.tituloPuesto,
+                nuevoRol = perfil.codigoRol,
                 nuevaPassword = nuevaPassword
             )
         } catch (_: Exception) {

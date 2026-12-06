@@ -1,24 +1,22 @@
 package com.example.multitienda.ui.screens.inventario
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -30,20 +28,33 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.multitienda.modelo.Branch
 import com.example.multitienda.modelo.Producto
+import com.example.multitienda.ui.components.BexCard
+import com.example.multitienda.ui.components.BexInfoRow
+import com.example.multitienda.ui.components.BexTopBar
 import com.example.multitienda.ui.components.BotonAccion
 import com.example.multitienda.ui.components.CustomTextField
+import com.example.multitienda.ui.components.ProductoInfoCard
+import com.example.multitienda.ui.theme.BexDimensions
+import com.example.multitienda.ui.theme.BexShapes
+import com.example.multitienda.ui.theme.BexSpacing
 import com.example.multitienda.ui.theme.MultiTiendaTheme
+import com.example.multitienda.util.BexFeedbackBus
 import com.example.multitienda.viewmodel.ProductoViewModel
 
 @Composable
 fun ConteoFisicoScreen(
     productoId: Int,
+    sucursalId: String = Branch.ID_PUDAHUEL,
     tienda: String = "",
+    solicitante: String = "",
+    requiereAprobacion: Boolean = false,
     viewModel: ProductoViewModel = viewModel(),
     onRegistrado: () -> Unit = {},
     onVolver: () -> Unit = {}
@@ -55,13 +66,16 @@ fun ConteoFisicoScreen(
     var conteo by remember { mutableStateOf("") }
     var motivo by remember { mutableStateOf("") }
 
-    LaunchedEffect(productoId) {
+    LaunchedEffect(productoId, sucursalId) {
         viewModel.limpiarErrorConteo()
-        viewModel.cargarDetalle(productoId)
+        viewModel.cargarDetalleEnSucursal(productoId, sucursalId)
     }
 
     LaunchedEffect(guardado) {
         if (guardado) {
+            BexFeedbackBus.mostrarExito(
+                if (requiereAprobacion) "Conteo físico enviado a Bodega." else "Conteo físico registrado correctamente."
+            )
             viewModel.consumirConteoGuardado()
             onRegistrado()
         }
@@ -72,12 +86,23 @@ fun ConteoFisicoScreen(
         conteo = conteo,
         motivo = motivo,
         error = error,
+        requiereAprobacion = requiereAprobacion,
         onConteoChange = {
             conteo = it
             viewModel.limpiarErrorConteo()
         },
         onMotivoChange = { motivo = it },
-        onRegistrar = { viewModel.registrarConteo(productoId, conteo, tienda, motivo) },
+        onRegistrar = {
+            viewModel.registrarConteo(
+                id = productoId,
+                nuevoStockTexto = conteo,
+                tienda = tienda,
+                motivo = motivo,
+                solicitante = solicitante,
+                requiereAprobacion = requiereAprobacion,
+                sucursalId = sucursalId
+            )
+        },
         onVolver = onVolver
     )
 }
@@ -88,110 +113,102 @@ private fun ConteoContenido(
     conteo: String,
     motivo: String,
     error: String?,
+    requiereAprobacion: Boolean = false,
     onConteoChange: (String) -> Unit,
     onMotivoChange: (String) -> Unit,
     onRegistrar: () -> Unit,
     onVolver: () -> Unit
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(16.dp)
-            .verticalScroll(rememberScrollState())
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onVolver) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver")
-            }
-            Text(
-                text = "Conteo Físico",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            BexTopBar(
+                titulo = if (requiereAprobacion) "Solicitar Conteo Físico" else "Conteo Físico",
+                onVolver = onVolver
             )
         }
-
-        Spacer(modifier = Modifier.height(8.dp))
-
+    ) { paddingValues ->
         if (producto == null) {
-            Text(
-                text = "Cargando producto...",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            return@Column
-        }
-
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainer
-            )
-        ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(paddingValues),
+                contentAlignment = Alignment.Center
             ) {
-                Text(
-                    text = producto.nombre,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Text(
-                    text = "Código: ${producto.codigoBarras}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(
-                    text = "Stock del sistema: ${producto.stock}",
-                    style = MaterialTheme.typography.bodyMedium
-                )
+                CircularProgressIndicator(modifier = Modifier.size(32.dp))
             }
+            return@Scaffold
         }
 
-        Spacer(modifier = Modifier.height(16.dp))
-
-        CustomTextField(
-            value = conteo,
-            onValueChange = onConteoChange,
-            label = "Conteo real en pasillo",
-            isError = error != null,
-            errorMessage = error,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
-        )
-
-        CustomTextField(
-            value = motivo,
-            onValueChange = onMotivoChange,
-            label = "Observación (opcional)"
-        )
-
-        val conteoInt = conteo.trim().toIntOrNull()
-        if (conteoInt != null) {
-            val diferencia = conteoInt - producto.stock
-            Text(
-                text = "Ajuste a registrar: ${if (diferencia >= 0) "+" else ""}$diferencia",
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = if (diferencia == 0) MaterialTheme.colorScheme.onSurfaceVariant
-                else MaterialTheme.colorScheme.primary
-            )
-        }
-
-        Spacer(modifier = Modifier.height(24.dp))
-
-        BotonAccion(
-            texto = "Registrar Conteo",
-            onClick = onRegistrar
-        )
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        OutlinedButton(
-            onClick = onVolver,
-            modifier = Modifier.fillMaxWidth()
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(paddingValues)
+                .imePadding()
+                .padding(horizontal = BexSpacing.lg, vertical = BexSpacing.sm)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(BexSpacing.md)
         ) {
-            Text("Volver")
+            ProductoInfoCard(
+                producto = producto,
+                tituloSeccion = "Producto seleccionado"
+            )
+
+            BexCard {
+                Column(
+                    modifier = Modifier.padding(BexSpacing.lg),
+                    verticalArrangement = Arrangement.spacedBy(BexSpacing.sm)
+                ) {
+                    CustomTextField(
+                        value = conteo,
+                        onValueChange = onConteoChange,
+                        label = "Conteo real en pasillo",
+                        isError = error != null,
+                        errorMessage = error,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                    )
+
+                    CustomTextField(
+                        value = motivo,
+                        onValueChange = onMotivoChange,
+                        label = "Observación (opcional)",
+                        imeAction = ImeAction.Done,
+                        onImeAction = onRegistrar
+                    )
+
+                    val conteoInt = conteo.trim().toIntOrNull()
+                    if (conteoInt != null) {
+                        val diferencia = conteoInt - producto.stock
+                        val signo = if (diferencia >= 0) "+" else ""
+                        BexInfoRow(
+                            etiqueta = "Diferencia calculada",
+                            valor = "$signo$diferencia uds",
+                            valorColor = if (diferencia == 0) {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            } else {
+                                MaterialTheme.colorScheme.primary
+                            }
+                        )
+                    }
+                }
+            }
+
+            BotonAccion(
+                texto = if (requiereAprobacion) "Enviar Conteo a Bodega" else "Registrar Conteo",
+                onClick = onRegistrar
+            )
+
+            OutlinedButton(
+                onClick = onVolver,
+                shape = BexShapes.medium,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(BexDimensions.buttonHeight)
+            ) {
+                Text("Volver")
+            }
+
+            Spacer(modifier = Modifier.height(BexSpacing.sm))
         }
     }
 }

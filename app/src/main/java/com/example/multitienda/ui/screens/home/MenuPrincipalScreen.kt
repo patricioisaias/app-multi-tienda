@@ -1,7 +1,9 @@
 package com.example.multitienda.ui.screens.home
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -12,45 +14,52 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.FactCheck
 import androidx.compose.material.icons.automirrored.filled.Rule
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Assessment
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.EditCalendar
 import androidx.compose.material.icons.filled.FileDownload
-import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Inventory2
+import androidx.compose.material.icons.filled.ManageAccounts
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material.icons.filled.Store
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.example.multitienda.modelo.PerfilAcceso
-import com.example.multitienda.modelo.PerfilAuditor
+import com.example.multitienda.modelo.PerfilAdmin
 import com.example.multitienda.modelo.PerfilBodega
 import com.example.multitienda.modelo.PerfilGerencial
 import com.example.multitienda.modelo.PerfilOperador
+import com.example.multitienda.ui.components.BexActionCard
+import com.example.multitienda.ui.components.BexBadgeType
+import com.example.multitienda.ui.components.BexCard
+import com.example.multitienda.ui.components.BexSectionHeader
+import com.example.multitienda.ui.components.BexStatusBadge
+import com.example.multitienda.ui.theme.BexShapes
+import com.example.multitienda.ui.theme.BexSpacing
 
 @Composable
 fun MenuPrincipalScreen(
     usuario: String = "Usuario",
     rol: String = "Operador",
     tiendaActiva: String = "Bodega Pudahuel (Central)",
+    solicitudesPendientes: Int = 0,
     onNavigateToScanner: () -> Unit = {},
     onNavigateToAjuste: () -> Unit = {},
     onNavigateToConteo: () -> Unit = {},
@@ -59,321 +68,291 @@ fun MenuPrincipalScreen(
     onNavigateToDiferencias: () -> Unit = {},
     onNavigateToAlertas: () -> Unit = {},
     onNavigateToDashboard: () -> Unit = {},
-    onNavigateToHistorial: () -> Unit = {},
+    onNavigateToSolicitudesBodega: () -> Unit = {},
+    onNavigateToAdminUsuarios: () -> Unit = {},
+    onNavigateToAdminCategorias: () -> Unit = {},
     onNavigateToAdminTiendas: () -> Unit = {},
     onNavigateToExportar: () -> Unit = {},
     onNavigateToPerfil: () -> Unit = {},
     onCambiarTienda: () -> Unit = {}
 ) {
-    // Polimorfismo POO (IE 1.3.1): Resolución dinámica de privilegios según la subclase de PerfilAcceso
+    // Polimorfismo POO (IE 1.3.1): resolución dinámica del perfil sin exponer nomenclaturas técnicas en UI
     val perfil: PerfilAcceso = PerfilAcceso.desdeRol(rol)
     val esRedGlobal = perfil.operaEnRedGlobal()
+    val iniciales = obtenerIniciales(usuario)
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(16.dp)
-            .verticalScroll(rememberScrollState())
-    ) {
-        // Cabecera de Usuario
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background
+    ) { paddingValues ->
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(2.dp)
+                .fillMaxSize()
+                .padding(paddingValues)
+                .padding(horizontal = BexSpacing.lg, vertical = BexSpacing.md)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(BexSpacing.md)
         ) {
-            Text(
-                text = "Bienvenido, $usuario",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary
-            )
-            Text(
-                text = "${perfil.tituloPuesto} (Nivel ${perfil.nivelAcceso})",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-
-        // Tarjeta de Sucursal Activa
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
-        ) {
+            // Cabecera de Usuario minimalista con avatar de iniciales y acceso a Mi Perfil
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(14.dp),
+                    .padding(vertical = BexSpacing.xs),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                    Icon(
-                        imageVector = Icons.Default.Store,
-                        contentDescription = "Sucursal",
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.size(28.dp)
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(46.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary)
+                            .clickable(onClick = onNavigateToPerfil),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = iniciales,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onPrimary
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
                     Column {
                         Text(
-                            text = if (esRedGlobal) "Visión de Red:" else "Sucursal Activa:",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f)
-                        )
-                        Text(
-                            text = if (esRedGlobal) "Red Comercial Multi-Tienda" else tiendaActiva,
-                            style = MaterialTheme.typography.titleSmall,
+                            text = "Hola, $usuario",
+                            style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                            color = MaterialTheme.colorScheme.onBackground
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        BexStatusBadge(
+                            texto = perfil.tituloPuesto,
+                            tipo = BexBadgeType.INFO
                         )
                     }
                 }
-                TextButton(onClick = if (perfil.puedeAdministrarTiendas()) onNavigateToAdminTiendas else onCambiarTienda) {
-                    Text(if (perfil.puedeAdministrarTiendas()) "Tiendas" else "Cambiar")
+
+                // Único acceso unificado a Mi Perfil en la barra superior para todos los roles
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(BexShapes.small)
+                        .background(MaterialTheme.colorScheme.surface)
+                        .clickable(onClick = onNavigateToPerfil),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Person,
+                        contentDescription = "Mi Perfil",
+                        tint = MaterialTheme.colorScheme.primary
+                    )
                 }
             }
-        }
 
-        Spacer(modifier = Modifier.height(16.dp))
+            // Tarjeta de Sucursal Activa / Visión de Red
+            BexCard(
+                containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = BexSpacing.lg, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(BexShapes.small)
+                                .background(MaterialTheme.colorScheme.primary),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Store,
+                                contentDescription = "Sucursal",
+                                tint = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column {
+                            Text(
+                                text = if (esRedGlobal) "Alcance operativo" else "Sucursal activa",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f)
+                            )
+                            Text(
+                                text = if (esRedGlobal) "Red Comercial Multi-Tienda" else tiendaActiva,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        }
+                    }
 
-        // Acceso directo a Mi Perfil
-        OpcionMenuCard(
-            titulo = "Mi Perfil",
-            descripcion = "Consulta tus privilegios de acceso o cierra tu sesión",
-            icono = Icons.Default.Person,
-            colorContenedor = MaterialTheme.colorScheme.surfaceVariant,
-            colorTexto = MaterialTheme.colorScheme.onSurfaceVariant,
-            onClick = onNavigateToPerfil,
-            iconSize = 24.dp
-        )
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        // Título dinámico provisto por polimorfismo
-        Text(
-            text = perfil.obtenerTituloSeccionMenu(),
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.primary
-        )
-        Spacer(modifier = Modifier.height(10.dp))
-
-        // ====================================================
-        // FUNCIONALIDADES SEGÚN LOS 4 ROLES DIFERENCIADOS
-        // ====================================================
-        when (perfil) {
-            is PerfilOperador -> {
-                OpcionMenuCard(
-                    titulo = "Escanear Producto",
-                    descripcion = "Usa la cámara del teléfono para escanear códigos de barra",
-                    icono = Icons.Default.QrCodeScanner,
-                    colorContenedor = MaterialTheme.colorScheme.secondaryContainer,
-                    colorTexto = MaterialTheme.colorScheme.onSecondaryContainer,
-                    onClick = onNavigateToScanner
-                )
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                OpcionMenuCard(
-                    titulo = "Registrar Movimiento",
-                    descripcion = "Registra entradas, salidas o ajustes de mercadería",
-                    icono = Icons.Default.EditCalendar,
-                    onClick = onNavigateToAjuste
-                )
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                OpcionMenuCard(
-                    titulo = "Conteo Físico",
-                    descripcion = "Ingresa y rectifica las cantidades contadas físicamente",
-                    icono = Icons.Default.Inventory2,
-                    onClick = onNavigateToConteo
-                )
+                    if (perfil.puedeAdministrarTiendas()) {
+                        TextButton(onClick = onNavigateToAdminTiendas) {
+                            Text("Tiendas")
+                        }
+                    } else if (perfil.puedeSeleccionarTienda()) {
+                        TextButton(onClick = onCambiarTienda) {
+                            Text("Cambiar")
+                        }
+                    }
+                }
             }
 
-            is PerfilBodega -> {
-                OpcionMenuCard(
-                    titulo = "Agregar Producto",
-                    descripcion = "Da de alta un producto nuevo con su stock inicial",
-                    icono = Icons.Default.Add,
-                    colorContenedor = MaterialTheme.colorScheme.secondaryContainer,
-                    colorTexto = MaterialTheme.colorScheme.onSecondaryContainer,
-                    onClick = onNavigateToCrearProducto
-                )
+            Spacer(modifier = Modifier.height(BexSpacing.xs))
 
-                Spacer(modifier = Modifier.height(10.dp))
+            BexSectionHeader(
+                titulo = perfil.obtenerTituloSeccionMenu(),
+                subtitulo = "Selecciona una acción para continuar"
+            )
 
-                OpcionMenuCard(
-                    titulo = "Consultar Stock Disponible",
-                    descripcion = "Revisa el catálogo completo de productos y existencias",
-                    icono = Icons.Default.Inventory2,
-                    colorContenedor = MaterialTheme.colorScheme.secondaryContainer,
-                    colorTexto = MaterialTheme.colorScheme.onSecondaryContainer,
-                    onClick = onNavigateToCatalogo
-                )
+            // ====================================================
+            // FUNCIONALIDADES SEGÚN LOS 4 ROLES DIFERENCIADOS
+            // ====================================================
+            when (perfil) {
+                is PerfilOperador -> {
+                    BexActionCard(
+                        titulo = "Escanear Producto",
+                        descripcion = "Escanea códigos de barras con la cámara y consulta su ficha",
+                        icono = Icons.Default.QrCodeScanner,
+                        destacado = true,
+                        onClick = onNavigateToScanner
+                    )
 
-                Spacer(modifier = Modifier.height(10.dp))
+                    BexActionCard(
+                        titulo = "Solicitar Movimiento",
+                        descripcion = "Envía solicitudes de entrada, salida o ajuste a Bodega",
+                        icono = Icons.Default.EditCalendar,
+                        destacado = true,
+                        onClick = onNavigateToAjuste
+                    )
 
-                OpcionMenuCard(
-                    titulo = "Control de Diferencias",
-                    descripcion = "Compara el inventario físico con el sistema para detectar descuadres",
-                    icono = Icons.AutoMirrored.Filled.Rule,
-                    onClick = onNavigateToDiferencias
-                )
+                    BexActionCard(
+                        titulo = "Consultar Stock Disponible",
+                        descripcion = "Revisa existencias actuales y toca un producto para solicitar movimiento",
+                        icono = Icons.Default.Inventory2,
+                        onClick = onNavigateToCatalogo
+                    )
 
-                Spacer(modifier = Modifier.height(10.dp))
+                    BexActionCard(
+                        titulo = "Alertas de Reposición",
+                        descripcion = "Revisa productos con stock crítico y solicita reposición a Bodega",
+                        icono = Icons.Default.Warning,
+                        onClick = onNavigateToAlertas
+                    )
+                }
 
-                OpcionMenuCard(
-                    titulo = "Alertas de Reposición",
-                    descripcion = "Revisa productos con stock crítico y solicita reabastecimiento",
-                    icono = Icons.Default.Warning,
-                    onClick = onNavigateToAlertas
-                )
+                is PerfilBodega -> {
+                    val descripcionSolicitudes = if (solicitudesPendientes > 0) {
+                        "Tienes solicitudes por acreditar, modificar o rechazar"
+                    } else {
+                        "Revisa el historial de solicitudes de movimiento y reposición"
+                    }
+
+                    BexActionCard(
+                        titulo = "Solicitudes de Movimientos y Reposición",
+                        descripcion = descripcionSolicitudes,
+                        icono = Icons.AutoMirrored.Filled.FactCheck,
+                        destacado = true,
+                        badgeTexto = if (solicitudesPendientes > 0) "$solicitudesPendientes pend." else null,
+                        badgeTipo = BexBadgeType.WARNING,
+                        onClick = onNavigateToSolicitudesBodega
+                    )
+
+                    BexActionCard(
+                        titulo = "Stock Disponible",
+                        descripcion = "Consulta el catálogo y modifica directamente el stock de cada producto",
+                        icono = Icons.Default.Inventory2,
+                        destacado = true,
+                        onClick = onNavigateToCatalogo
+                    )
+
+                    BexActionCard(
+                        titulo = "Diferencias de Inventario",
+                        descripcion = "Revisa diferencias de conteo físico y productos bajo stock mínimo",
+                        icono = Icons.AutoMirrored.Filled.Rule,
+                        onClick = onNavigateToDiferencias
+                    )
+                }
+
+                is PerfilAdmin -> {
+                    BexActionCard(
+                        titulo = "Gestionar Usuarios",
+                        descripcion = "Crea cuentas nuevas y actualiza roles o datos existentes",
+                        icono = Icons.Default.ManageAccounts,
+                        destacado = true,
+                        onClick = onNavigateToAdminUsuarios
+                    )
+
+                    BexActionCard(
+                        titulo = "Ingresar Producto con Escáner",
+                        descripcion = "Da de alta artículos escaneando su código de barras",
+                        icono = Icons.Default.Add,
+                        destacado = true,
+                        onClick = onNavigateToCrearProducto
+                    )
+
+                    BexActionCard(
+                        titulo = "Consultar Stock Disponible",
+                        descripcion = "Revisa el catálogo, modifica stock directamente o edita productos",
+                        icono = Icons.Default.Inventory2,
+                        onClick = onNavigateToCatalogo
+                    )
+
+                    BexActionCard(
+                        titulo = "Gestionar Categorías",
+                        descripcion = "Crea, edita o elimina categorías de productos de forma segura",
+                        icono = Icons.Default.Category,
+                        onClick = onNavigateToAdminCategorias
+                    )
+
+                    BexActionCard(
+                        titulo = "Administrar Tiendas",
+                        descripcion = "Habilita o suspende las sucursales y bodegas de la red",
+                        icono = Icons.Default.Store,
+                        onClick = onNavigateToAdminTiendas
+                    )
+                }
+
+                is PerfilGerencial -> {
+                    BexActionCard(
+                        titulo = "Tablero Analítico (Dashboard)",
+                        descripcion = "Visualiza métricas clave, volumen de stock y valorización en CLP",
+                        icono = Icons.Default.Assessment,
+                        destacado = true,
+                        onClick = onNavigateToDashboard
+                    )
+
+                    BexActionCard(
+                        titulo = "Exportar Reportes",
+                        descripcion = "Genera y comparte informes consolidados en formato CSV",
+                        icono = Icons.Default.FileDownload,
+                        onClick = onNavigateToExportar
+                    )
+                }
             }
 
-            is PerfilAuditor -> {
-                OpcionMenuCard(
-                    titulo = "Auditoría de Diferencias de Stock",
-                    descripcion = "Fiscaliza descalces entre el stock teórico y el conteo en sala",
-                    icono = Icons.AutoMirrored.Filled.Rule,
-                    colorContenedor = MaterialTheme.colorScheme.secondaryContainer,
-                    colorTexto = MaterialTheme.colorScheme.onSecondaryContainer,
-                    onClick = onNavigateToDiferencias
-                )
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                OpcionMenuCard(
-                    titulo = "Historial de Modificaciones",
-                    descripcion = "Audita la trazabilidad completa de entradas, salidas y conteos",
-                    icono = Icons.Default.History,
-                    colorContenedor = MaterialTheme.colorScheme.secondaryContainer,
-                    colorTexto = MaterialTheme.colorScheme.onSecondaryContainer,
-                    onClick = onNavigateToHistorial
-                )
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                OpcionMenuCard(
-                    titulo = "Verificar Catálogo y Existencias",
-                    descripcion = "Inspecciona fichas de productos y ejecuta conteos verificadores",
-                    icono = Icons.Default.Inventory2,
-                    onClick = onNavigateToCatalogo
-                )
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                OpcionMenuCard(
-                    titulo = "Exportar Informe de Auditoría",
-                    descripcion = "Genera reportes de fiscalización en formato Excel o CSV",
-                    icono = Icons.Default.FileDownload,
-                    onClick = onNavigateToExportar
-                )
-            }
-
-            is PerfilGerencial -> {
-                OpcionMenuCard(
-                    titulo = "Tablero Analítico (Dashboard)",
-                    descripcion = "Visualiza métricas clave, volumen de stock y productos críticos",
-                    icono = Icons.Default.Assessment,
-                    colorContenedor = MaterialTheme.colorScheme.secondaryContainer,
-                    colorTexto = MaterialTheme.colorScheme.onSecondaryContainer,
-                    onClick = onNavigateToDashboard
-                )
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                OpcionMenuCard(
-                    titulo = "Auditoría de Existencias Globales",
-                    descripcion = "Revisa el catálogo consolidado de productos en toda la red",
-                    icono = Icons.Default.Category,
-                    onClick = onNavigateToCatalogo
-                )
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                OpcionMenuCard(
-                    titulo = "Alertas de Quiebre de Stock",
-                    descripcion = "Monitorea artículos bajo stock mínimo en las sucursales",
-                    icono = Icons.Default.Warning,
-                    onClick = onNavigateToAlertas
-                )
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                OpcionMenuCard(
-                    titulo = "Historial de Modificaciones",
-                    descripcion = "Revisa el registro de auditoría de movimientos y transacciones",
-                    icono = Icons.Default.History,
-                    onClick = onNavigateToHistorial
-                )
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                OpcionMenuCard(
-                    titulo = "Administración de Tiendas",
-                    descripcion = "Gestiona las sucursales y bodegas habilitadas para operar",
-                    icono = Icons.Default.Store,
-                    onClick = onNavigateToAdminTiendas
-                )
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                OpcionMenuCard(
-                    titulo = "Exportar Reportes",
-                    descripcion = "Genera y descarga informes consolidados en Excel o CSV",
-                    icono = Icons.Default.FileDownload,
-                    onClick = onNavigateToExportar
-                )
-            }
+            Spacer(modifier = Modifier.height(BexSpacing.sm))
         }
     }
 }
 
-@Composable
-private fun OpcionMenuCard(
-    titulo: String,
-    descripcion: String,
-    icono: ImageVector,
-    colorContenedor: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.surfaceVariant,
-    colorTexto: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onSurfaceVariant,
-    onClick: () -> Unit,
-    iconSize: Dp = 36.dp
-) {
-    ElevatedCard(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable { onClick() },
-        colors = CardDefaults.elevatedCardColors(containerColor = colorContenedor)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                imageVector = icono,
-                contentDescription = titulo,
-                tint = colorTexto,
-                modifier = Modifier.size(iconSize)
-            )
-            Spacer(modifier = Modifier.width(14.dp))
-            Column {
-                Text(
-                    text = titulo,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = colorTexto
-                )
-                Text(
-                    text = descripcion,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colorTexto.copy(alpha = 0.8f)
-                )
-            }
-        }
+private fun obtenerIniciales(nombre: String): String {
+    val partes = nombre.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
+    return when {
+        partes.isEmpty() -> "U"
+        partes.size == 1 -> partes.first().take(2).uppercase()
+        else -> "${partes.first().first()}${partes.last().first()}".uppercase()
     }
 }
