@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -30,6 +31,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -43,6 +45,7 @@ import com.example.multitienda.ui.components.CustomTextField
 import com.example.multitienda.ui.theme.BexDimensions
 import com.example.multitienda.ui.theme.BexShapes
 import com.example.multitienda.ui.theme.BexSpacing
+import com.example.multitienda.util.BexFeedbackBus
 import com.example.multitienda.util.HapticFeedbackHelper
 import com.example.multitienda.viewmodel.LoginViewModel
 
@@ -70,6 +73,7 @@ fun RegistroUsuarioScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
+                .imePadding()
                 .padding(horizontal = BexSpacing.lg, vertical = BexSpacing.sm)
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(BexSpacing.md)
@@ -119,7 +123,10 @@ fun RegistroUsuarioScreen(
                         isError = state.errorConfirmarPassword != null,
                         errorMessage = state.errorConfirmarPassword,
                         visualTransformation = PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Password,
+                            imeAction = ImeAction.Done
+                        ),
                         leadingIcon = { Icon(Icons.Default.Lock, contentDescription = "Confirmar") }
                     )
                 }
@@ -191,7 +198,10 @@ fun RegistroUsuarioScreen(
         }
 
         if (state.registroCompletado) {
-            HapticFeedbackHelper.vibrarExito(context)
+            androidx.compose.runtime.LaunchedEffect(Unit) {
+                HapticFeedbackHelper.vibrarExito(context)
+                BexFeedbackBus.mostrarExito("Usuario '${state.nombre}' creado correctamente.")
+            }
             AlertDialog(
                 onDismissRequest = {
                     viewModel.consumirRegistroCompletado()

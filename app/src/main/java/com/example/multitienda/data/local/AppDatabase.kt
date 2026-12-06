@@ -6,13 +6,14 @@ import androidx.room3.Room
 import androidx.room3.RoomDatabase
 import androidx.room3.migration.Migration
 import androidx.sqlite.SQLiteConnection
+import com.example.multitienda.modelo.Categoria
 import com.example.multitienda.modelo.Movimiento
 import com.example.multitienda.modelo.Producto
 import com.example.multitienda.modelo.Usuario
 
 @Database(
-    entities = [Producto::class, Movimiento::class, Usuario::class],
-    version = 4,
+    entities = [Producto::class, Movimiento::class, Usuario::class, Categoria::class],
+    version = 5,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -20,6 +21,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun productoDAO(): ProductoDAO
     abstract fun movimientoDAO(): MovimientoDAO
     abstract fun usuarioDAO(): UsuarioDAO
+    abstract fun categoriaDAO(): CategoriaDAO
 
     companion object {
         @Volatile
@@ -32,7 +34,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "base_productos"
                 )
-                    .addMigrations(MIGRACION_2_3, MIGRACION_3_4)
+                    .addMigrations(MIGRACION_2_3, MIGRACION_3_4, MIGRACION_4_5)
                     .fallbackToDestructiveMigration()
                     .build()
                 INSTANCIA = instancia
@@ -40,10 +42,6 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
-        /**
-         * Migración real 2 -> 3: agrega la tabla "usuarios" conservando los
-         * productos y movimientos que ya existían en el teléfono.
-         */
         private val MIGRACION_2_3 = object : Migration(2, 3) {
             override suspend fun migrate(connection: SQLiteConnection) {
                 connection.prepare(
@@ -61,10 +59,6 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
-        /**
-         * Migración real 3 -> 4: agrega campos de solicitud/acreditación en "movimientos"
-         * y actualiza el rol semilla "Auditor" a "Admin".
-         */
         private val MIGRACION_3_4 = object : Migration(3, 4) {
             override suspend fun migrate(connection: SQLiteConnection) {
                 val sentencias = listOf(
@@ -74,6 +68,31 @@ abstract class AppDatabase : RoomDatabase() {
                     "ALTER TABLE `movimientos` ADD COLUMN `cantidadSolicitada` INTEGER NOT NULL DEFAULT 0",
                     "UPDATE `usuarios` SET `rol` = 'Admin', `puesto` = 'Administrador' WHERE `rol` = 'Auditor'",
                     "INSERT OR IGNORE INTO `usuarios` (`email`, `nombre`, `puesto`, `rol`, `password`) VALUES ('admin@bexai.cl', 'Sofía Morales', 'Administrador', 'Admin', '1234')"
+                )
+                sentencias.forEach { sql ->
+                    connection.prepare(sql).use { it.step() }
+                }
+            }
+        }
+
+        /**
+         * Migración real 4 -> 5:
+         * - Agrega tabla `categorias` persistente.
+         * - Agrega `activo` (soft delete) en `usuarios`.
+         * - Agrega `sucursal` en `productos` para analítica real por sucursal.
+         */
+        private val MIGRACION_4_5 = object : Migration(4, 5) {
+            override suspend fun migrate(connection: SQLiteConnection) {
+                val sentencias = listOf(
+                    """
+                    CREATE TABLE IF NOT EXISTS `categorias` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `nombre` TEXT NOT NULL,
+                        `descripcion` TEXT NOT NULL DEFAULT ''
+                    )
+                    """.trimIndent(),
+                    "ALTER TABLE `usuarios` ADD COLUMN `activo` INTEGER NOT NULL DEFAULT 1",
+                    "ALTER TABLE `productos` ADD COLUMN `sucursal` TEXT NOT NULL DEFAULT 'Bodega Pudahuel (Central)'"
                 )
                 sentencias.forEach { sql ->
                     connection.prepare(sql).use { it.step() }

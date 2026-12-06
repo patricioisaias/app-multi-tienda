@@ -35,7 +35,8 @@ interface ProductoDAO {
     @Query("SELECT * FROM productos WHERE nombre LIKE '%' || :texto || '%' ORDER BY nombre ASC")
     fun buscarPorNombre(texto: String): Flow<List<Producto>>
 
-    @Query("SELECT * FROM productos WHERE stock <= stockMinimo ORDER BY stock ASC")
+    /** Productos estrictamente bajo el stock mínimo configurado. */
+    @Query("SELECT * FROM productos WHERE stock < stockMinimo ORDER BY stock ASC")
     fun productosBajoStock(): Flow<List<Producto>>
 
     @Query("UPDATE productos SET stock = :nuevoStock WHERE id = :id")
@@ -43,5 +44,10 @@ interface ProductoDAO {
 
     @Query("SELECT COUNT(*) FROM productos")
     suspend fun contarProductos(): Int
-}
 
+    @Query("SELECT COUNT(*) FROM productos WHERE LOWER(categoria) = LOWER(:categoria)")
+    suspend fun contarPorCategoria(categoria: String): Int
+
+    @Query("UPDATE productos SET categoria = :nuevaCategoria WHERE LOWER(categoria) = LOWER(:categoriaAnterior)")
+    suspend fun renombrarCategoria(categoriaAnterior: String, nuevaCategoria: String): Int
+}

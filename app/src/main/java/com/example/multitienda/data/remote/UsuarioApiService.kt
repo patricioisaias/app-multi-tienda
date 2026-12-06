@@ -83,6 +83,12 @@ interface UsuarioApiService {
     @PUT("api/usuarios/recuperar")
     suspend fun recuperarPassword(@Body request: RecuperarPasswordRequestDto): Response<UsuarioRemotoDto>
 
+    @PUT("api/usuarios/mi-perfil/{id}")
+    suspend fun actualizarMiPerfil(
+        @Path("id") id: Long,
+        @Body request: ActualizarPerfilRequestDto
+    ): Response<UsuarioRemotoDto>
+
     @PUT("api/usuarios/{id}")
     suspend fun actualizarPerfil(
         @Path("id") id: Long,

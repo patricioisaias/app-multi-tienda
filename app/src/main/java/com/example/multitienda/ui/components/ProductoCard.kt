@@ -33,7 +33,7 @@ fun ProductoCard(
     onClick: () -> Unit = {},
     accionHint: String? = null
 ) {
-    val bajoStock = producto.stock <= producto.stockMinimo
+    val bajoStock = producto.stock < producto.stockMinimo
 
     Card(
         modifier = Modifier

@@ -39,6 +39,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.multitienda.modelo.PerfilAcceso
 import com.example.multitienda.modelo.PerfilAdmin
 import com.example.multitienda.modelo.PerfilOperador
+import com.example.multitienda.modelo.Producto
 import com.example.multitienda.ui.components.BexEmptyState
 import com.example.multitienda.ui.components.BexTopBar
 import com.example.multitienda.ui.components.CustomTextField
@@ -51,7 +52,7 @@ import com.example.multitienda.viewmodel.ProductoViewModel
 fun CatalogoProductosScreen(
     rol: String = "Bodega",
     viewModel: ProductoViewModel = viewModel(),
-    onProductoClick: (Int) -> Unit = {},
+    onProductoClick: (Producto) -> Unit = {},
     onCrearProducto: () -> Unit = {},
     onVerHistorial: () -> Unit = {},
     onVolver: () -> Unit = {}
@@ -76,7 +77,7 @@ fun CatalogoProductosScreen(
     val productosFiltrados = remember(productos, filtroSeleccionado) {
         when (filtroSeleccionado) {
             "Todos" -> productos
-            "Bajo stock" -> productos.filter { it.stock <= it.stockMinimo }
+            "Bajo stock" -> productos.filter { it.stock < it.stockMinimo }
             else -> productos.filter { it.categoria == filtroSeleccionado }
         }
     }
@@ -88,7 +89,7 @@ fun CatalogoProductosScreen(
 
     val subtituloPantalla = when {
         esModificacionDirecta -> "${productosFiltrados.size} producto(s) · Toca un producto para modificar stock"
-        perfil is PerfilOperador -> "${productosFiltrados.size} producto(s) · Consulta existencias o solicita conteo"
+        perfil is PerfilOperador -> "${productosFiltrados.size} producto(s) · Toca un producto para solicitar movimiento"
         else -> "${productosFiltrados.size} producto(s) registrados"
     }
 
@@ -187,8 +188,12 @@ fun CatalogoProductosScreen(
                     items(productosFiltrados, key = { it.id }) { producto ->
                         ProductoCard(
                             producto = producto,
-                            accionHint = if (esModificacionDirecta) "Toca para modificar stock" else null,
-                            onClick = { onProductoClick(producto.id) }
+                            accionHint = when {
+                                esModificacionDirecta -> "Toca para modificar stock"
+                                perfil is PerfilOperador -> "Toca para solicitar movimiento"
+                                else -> null
+                            },
+                            onClick = { onProductoClick(producto) }
                         )
                     }
                 }

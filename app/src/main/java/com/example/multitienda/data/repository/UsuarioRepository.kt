@@ -14,6 +14,7 @@ sealed class ResultadoAutenticacion {
     data class Exito(val usuario: Usuario) : ResultadoAutenticacion()
     data object UsuarioNoRegistrado : ResultadoAutenticacion()
     data object PasswordIncorrecta : ResultadoAutenticacion()
+    data object CuentaDesactivada : ResultadoAutenticacion()
 }
 
 /**
@@ -79,6 +80,8 @@ class UsuarioRepository(
                     dao.guardarOActualizar(usuarioSincronizado)
                     return ResultadoAutenticacion.Exito(usuarioSincronizado)
                 }
+            } else if (respuesta.code() == 403) {
+                return ResultadoAutenticacion.CuentaDesactivada
             } else if (respuesta.code() == 401) {
                 val local = dao.obtenerPorEmail(emailLimpio)
                 return if (local == null) {
@@ -93,6 +96,10 @@ class UsuarioRepository(
 
         val cuentaLocal = dao.obtenerPorEmail(emailLimpio)
             ?: return ResultadoAutenticacion.UsuarioNoRegistrado
+
+        if (!cuentaLocal.activo) {
+            return ResultadoAutenticacion.CuentaDesactivada
+        }
 
         return if (cuentaLocal.password == passwordLimpia) {
             ResultadoAutenticacion.Exito(cuentaLocal)
@@ -184,11 +191,12 @@ class UsuarioRepository(
                     it.rol.equals(rolOriginal.trim(), ignoreCase = true)
             }
             coincidentes.forEach { remoto ->
-                api.actualizarPerfil(
+                // Endpoint seguro de edición propia: nunca altera el rol
+                api.actualizarMiPerfil(
                     id = remoto.id,
                     request = ActualizarPerfilRequestDto(
                         nombre = nuevoNombre.trim(),
-                        rol = nuevoRol.trim(),
+                        rol = rolOriginal.trim(),
                         puesto = nuevoPuesto.trim(),
                         nuevaPassword = nuevaPassword
                     )
@@ -200,6 +208,29 @@ class UsuarioRepository(
 
         return actualizadoLocal
     }
+
+    /**
+     * Desactivación lógica (soft delete) de un usuario en Room y MS-1 (`DELETE /api/usuarios/{id}`).
+     * Preserva el historial de movimientos y auditorías asociadas al usuario.
+     */
+    suspend fun desactivarUsuario(email: String): Boolean {
+        val emailLimpio = email.trim().lowercase()
+        val desactivadoLocal = dao.desactivarPorEmail(emailLimpio) > 0
+
+        try {
+            val resp = api.obtenerUsuarioPorEmail(emailLimpio)
+            val remoto = resp.body()
+            if (resp.isSuccessful && remoto != null) {
+                api.eliminarUsuario(remoto.id)
+            }
+        } catch (_: Exception) {
+            // Modo Offline-First: queda desactivado en Room
+        }
+
+        return desactivadoLocal
+    }
+
+    suspend fun contarAdminsActivos(): Int = dao.contarAdminsActivos()
 
     /**
      * Actualiza un usuario específico por su correo (usado por el rol Administrador)

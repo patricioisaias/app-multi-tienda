@@ -21,6 +21,7 @@ import androidx.compose.material.icons.automirrored.filled.FactCheck
 import androidx.compose.material.icons.automirrored.filled.Rule
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Assessment
+import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.EditCalendar
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.Inventory2
@@ -69,6 +70,7 @@ fun MenuPrincipalScreen(
     onNavigateToDashboard: () -> Unit = {},
     onNavigateToSolicitudesBodega: () -> Unit = {},
     onNavigateToAdminUsuarios: () -> Unit = {},
+    onNavigateToAdminCategorias: () -> Unit = {},
     onNavigateToAdminTiendas: () -> Unit = {},
     onNavigateToExportar: () -> Unit = {},
     onNavigateToPerfil: () -> Unit = {},
@@ -133,9 +135,10 @@ fun MenuPrincipalScreen(
                     }
                 }
 
+                // Único acceso unificado a Mi Perfil en la barra superior para todos los roles
                 Box(
                     modifier = Modifier
-                        .size(44.dp)
+                        .size(48.dp)
                         .clip(BexShapes.small)
                         .background(MaterialTheme.colorScheme.surface)
                         .clickable(onClick = onNavigateToPerfil),
@@ -237,7 +240,7 @@ fun MenuPrincipalScreen(
 
                     BexActionCard(
                         titulo = "Consultar Stock Disponible",
-                        descripcion = "Revisa existencias actuales o solicita conteo físico de un producto",
+                        descripcion = "Revisa existencias actuales y toca un producto para solicitar movimiento",
                         icono = Icons.Default.Inventory2,
                         onClick = onNavigateToCatalogo
                     )
@@ -276,8 +279,8 @@ fun MenuPrincipalScreen(
                     )
 
                     BexActionCard(
-                        titulo = "Control de Diferencias",
-                        descripcion = "Compara el stock del sistema contra el stock mínimo y rectifica descalces",
+                        titulo = "Diferencias de Inventario",
+                        descripcion = "Revisa diferencias de conteo físico y productos bajo stock mínimo",
                         icono = Icons.AutoMirrored.Filled.Rule,
                         onClick = onNavigateToDiferencias
                     )
@@ -308,6 +311,13 @@ fun MenuPrincipalScreen(
                     )
 
                     BexActionCard(
+                        titulo = "Gestionar Categorías",
+                        descripcion = "Crea, edita o elimina categorías de productos de forma segura",
+                        icono = Icons.Default.Category,
+                        onClick = onNavigateToAdminCategorias
+                    )
+
+                    BexActionCard(
                         titulo = "Administrar Tiendas",
                         descripcion = "Habilita o suspende las sucursales y bodegas de la red",
                         icono = Icons.Default.Store,
@@ -332,15 +342,6 @@ fun MenuPrincipalScreen(
                     )
                 }
             }
-
-            Spacer(modifier = Modifier.height(BexSpacing.xs))
-
-            BexActionCard(
-                titulo = "Mi Perfil",
-                descripcion = "Edita tus datos personales, sucursal o cierra sesión",
-                icono = Icons.Default.Person,
-                onClick = onNavigateToPerfil
-            )
 
             Spacer(modifier = Modifier.height(BexSpacing.sm))
         }

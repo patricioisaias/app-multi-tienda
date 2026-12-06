@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -17,24 +18,38 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.QrCodeScanner
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.example.multitienda.data.repository.CategoriaRepository
 import com.example.multitienda.data.repository.ResultadoProductoExterno
 import com.example.multitienda.modelo.ProductoFormModel
 import com.example.multitienda.ui.theme.BexDimensions
 import com.example.multitienda.ui.theme.BexShapes
 import com.example.multitienda.ui.theme.BexSpacing
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProductoFormulario(
     form: ProductoFormModel,
@@ -44,6 +59,7 @@ fun ProductoFormulario(
     onPrecioChange: (String) -> Unit,
     onStockChange: (String) -> Unit,
     onStockMinimoChange: (String) -> Unit,
+    categoriasDisponibles: List<String> = CategoriaRepository.categoriasIniciales.map { it.nombre },
     onEscanearCodigo: (() -> Unit)? = null,
     estadoExterno: ResultadoProductoExterno = ResultadoProductoExterno.Inactivo,
     onConsultarApiExterna: (() -> Unit)? = null,
@@ -52,9 +68,19 @@ fun ProductoFormulario(
     onVolver: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    var menuCategoriaAbierto by remember { mutableStateOf(false) }
+    val opcionesCategoria = remember(categoriasDisponibles, form.categoria) {
+        val lista = categoriasDisponibles.filter { it.isNotBlank() }.distinct().toMutableList()
+        if (form.categoria.isNotBlank() && lista.none { it.equals(form.categoria, ignoreCase = true) }) {
+            lista.add(0, form.categoria)
+        }
+        if (lista.isEmpty()) listOf("General") else lista
+    }
+
     Column(
         modifier = modifier
             .fillMaxSize()
+            .imePadding()
             .padding(horizontal = BexSpacing.lg, vertical = BexSpacing.sm)
             .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(BexSpacing.md)
@@ -81,7 +107,10 @@ fun ProductoFormulario(
                         modifier = Modifier.weight(1f),
                         isError = form.errorCodigoBarras != null,
                         errorMessage = form.errorCodigoBarras,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Number,
+                            imeAction = ImeAction.Next
+                        ),
                         testTag = "producto_codigo"
                     )
 
@@ -191,17 +220,63 @@ fun ProductoFormulario(
                     label = "Nombre del producto",
                     isError = form.errorNombre != null,
                     errorMessage = form.errorNombre,
+                    imeAction = ImeAction.Next,
                     testTag = "producto_nombre"
                 )
 
-                CustomTextField(
-                    value = form.categoria,
-                    onValueChange = onCategoriaChange,
-                    label = "Categoría",
-                    isError = form.errorCategoria != null,
-                    errorMessage = form.errorCategoria,
-                    testTag = "producto_categoria"
-                )
+                // Selector desplegable de categorías persistentes (evita duplicados o errores de tipeo)
+                ExposedDropdownMenuBox(
+                    expanded = menuCategoriaAbierto,
+                    onExpandedChange = { menuCategoriaAbierto = !menuCategoriaAbierto },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp)
+                ) {
+                    OutlinedTextField(
+                        value = form.categoria.ifBlank { opcionesCategoria.first() },
+                        onValueChange = {},
+                        readOnly = true,
+                        label = { Text("Categoría") },
+                        trailingIcon = {
+                            ExposedDropdownMenuDefaults.TrailingIcon(expanded = menuCategoriaAbierto)
+                        },
+                        isError = form.errorCategoria != null,
+                        shape = BexShapes.small,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.colorScheme.surface,
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                            focusedBorderColor = MaterialTheme.colorScheme.primary,
+                            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
+                        ),
+                        modifier = Modifier
+                            .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
+                            .fillMaxWidth()
+                            .testTag("producto_categoria")
+                    )
+
+                    ExposedDropdownMenu(
+                        expanded = menuCategoriaAbierto,
+                        onDismissRequest = { menuCategoriaAbierto = false }
+                    ) {
+                        opcionesCategoria.forEach { cat ->
+                            DropdownMenuItem(
+                                text = { Text(cat) },
+                                onClick = {
+                                    onCategoriaChange(cat)
+                                    menuCategoriaAbierto = false
+                                }
+                            )
+                        }
+                    }
+                }
+                if (form.errorCategoria != null) {
+                    Text(
+                        text = form.errorCategoria,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(start = 8.dp)
+                    )
+                }
 
                 CustomTextField(
                     value = form.precio,
@@ -209,7 +284,10 @@ fun ProductoFormulario(
                     label = "Precio (CLP)",
                     isError = form.errorPrecio != null,
                     errorMessage = form.errorPrecio,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Decimal,
+                        imeAction = ImeAction.Next
+                    ),
                     testTag = "producto_precio"
                 )
 
@@ -224,7 +302,10 @@ fun ProductoFormulario(
                         modifier = Modifier.weight(1f),
                         isError = form.errorStock != null,
                         errorMessage = form.errorStock,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Number,
+                            imeAction = ImeAction.Next
+                        ),
                         testTag = "producto_stock"
                     )
 
@@ -235,7 +316,11 @@ fun ProductoFormulario(
                         modifier = Modifier.weight(1f),
                         isError = form.errorStockMinimo != null,
                         errorMessage = form.errorStockMinimo,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Number,
+                            imeAction = ImeAction.Done
+                        ),
+                        onImeAction = onGuardar,
                         testTag = "producto_stock_minimo"
                     )
                 }
@@ -260,6 +345,6 @@ fun ProductoFormulario(
             Text("Volver")
         }
 
-        Spacer(modifier = Modifier.height(BexSpacing.sm))
+        Spacer(modifier = Modifier.height(BexSpacing.xxl))
     }
 }

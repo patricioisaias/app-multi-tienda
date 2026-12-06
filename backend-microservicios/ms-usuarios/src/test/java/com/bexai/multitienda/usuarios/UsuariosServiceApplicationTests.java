@@ -168,4 +168,35 @@ class UsuariosServiceApplicationTests {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.habilitada").value(true));
     }
+
+    @Test
+    void proteccionRolPropioYSoftDeleteUsuario() throws Exception {
+        // Un usuario no puede modificar su propio rol cuando envia encabezados de sesion
+        String cambioRolPropio = """
+                {
+                  "nombre": "Patricio",
+                  "rol": "Admin"
+                }
+                """;
+        mockMvc.perform(put("/api/usuarios/1")
+                        .header("X-User-Role", "Operador")
+                        .header("X-User-Email", "test1@bexai.cl")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(cambioRolPropio))
+                .andExpect(status().isForbidden());
+
+        // Endpoint seguro mi-perfil ignora rol y solo actualiza nombre
+        String editarMiPerfil = """
+                {
+                  "nombre": "Patricio Actualizado",
+                  "rol": "Admin"
+                }
+                """;
+        mockMvc.perform(put("/api/usuarios/mi-perfil/1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(editarMiPerfil))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.nombre").value("Patricio Actualizado"))
+                .andExpect(jsonPath("$.rol").value("Operador"));
+    }
 }

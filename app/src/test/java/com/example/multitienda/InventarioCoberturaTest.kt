@@ -3,9 +3,11 @@ package com.example.multitienda
 import android.app.Application
 import android.content.Context
 import android.content.SharedPreferences
+import com.example.multitienda.data.local.CategoriaDAO
 import com.example.multitienda.data.local.MovimientoDAO
 import com.example.multitienda.data.local.ProductoDAO
 import com.example.multitienda.data.local.UsuarioDAO
+import com.example.multitienda.data.remote.CategoriaApiService
 import com.example.multitienda.data.remote.CurrencyExchangeProvider
 import com.example.multitienda.data.remote.ExternalCurrencyApiService
 import com.example.multitienda.data.remote.LoginRequestDto
@@ -21,13 +23,16 @@ import com.example.multitienda.data.remote.ProductoRemotoDto
 import com.example.multitienda.data.remote.TiendaRemotaDto
 import com.example.multitienda.data.remote.UsuarioApiService
 import com.example.multitienda.data.remote.UsuarioRemotoDto
+import com.example.multitienda.data.repository.CategoriaRepository
 import com.example.multitienda.data.repository.MovimientoRepository
 import com.example.multitienda.data.repository.ProductoExternoRepository
 import com.example.multitienda.data.repository.ProductoRepository
 import com.example.multitienda.data.repository.ResultadoAutenticacion
+import com.example.multitienda.data.repository.ResultadoCategoria
 import com.example.multitienda.data.repository.ResultadoProductoExterno
 import com.example.multitienda.data.repository.TiendaRepository
 import com.example.multitienda.data.repository.UsuarioRepository
+import com.example.multitienda.modelo.Categoria
 import com.example.multitienda.modelo.Movimiento
 import com.example.multitienda.modelo.Producto
 import com.example.multitienda.modelo.Usuario
@@ -36,7 +41,9 @@ import com.example.multitienda.viewmodel.AdminUsuariosViewModel
 import com.example.multitienda.viewmodel.AjusteViewModel
 import com.example.multitienda.viewmodel.DashboardViewModel
 import com.example.multitienda.viewmodel.EditarPerfilViewModel
+import com.example.multitienda.viewmodel.FiltroDashboardBi
 import com.example.multitienda.viewmodel.HistorialViewModel
+import com.example.multitienda.viewmodel.PeriodoDashboard
 import com.example.multitienda.viewmodel.ProductoViewModel
 import com.example.multitienda.viewmodel.RecuperarPasswordViewModel
 import com.example.multitienda.viewmodel.ReposicionViewModel
@@ -107,6 +114,7 @@ class InventarioCoberturaTest {
         escenario35_productoRepository_insertaYResuelveConflicto409()
         escenario36_productoRepository_sembrarYErroresDeSincronizacion()
         escenario44_ajusteYProducto_consultaFichaYModificaStockDirecto()
+        escenario46_categorias_crudYReasignacionSegura()
     }
 
     @Test
@@ -142,6 +150,7 @@ class InventarioCoberturaTest {
         escenario41_solicitudesBodega_acreditaModificaYRechazaSolicitudes()
         escenario43_movimientoRepository_resolverSolicitudAcreditadoYRechazado()
         escenario45_openFoodFacts_consultaExitosaNoEncontradoYError()
+        escenario47_dashboardBi_calculaKpisSucursalesYFiltrosReales()
     }
 
 
@@ -611,7 +620,11 @@ class InventarioCoberturaTest {
         every { prodRepo.productosBajoStock() } returns flowOf(listOf(productos[1]))
         var forzarRecibido: Boolean? = null
 
-        val viewModel = DashboardViewModel(app, prodRepo) { forzarRecibido = it }
+        val viewModel = DashboardViewModel(
+            application = app,
+            productoRepository = prodRepo,
+            cargarDolar = { forzarRecibido = it }
+        )
         val jobMetricas = launch(UnconfinedTestDispatcher(testScheduler)) {
             viewModel.metricas.collect()
         }
@@ -787,6 +800,7 @@ class InventarioCoberturaTest {
 
         viewModel.inicializar("Ana Pérez", "Operador")
         viewModel.onNombreChange("Ana María")
+        // Protección de rol propio: aunque se intente cambiar, se conserva el rol original
         viewModel.onRolChange("Gerencial")
         viewModel.onNuevaPasswordChange("clave123")
         viewModel.onConfirmarPasswordChange("clave123")
@@ -794,7 +808,7 @@ class InventarioCoberturaTest {
         viewModel.guardarCambios { nombre, puesto -> callback = nombre to puesto }
         advanceUntilIdle()
 
-        assertEquals("Ana María" to "Gerencial", callback)
+        assertEquals("Ana María" to "Operador de Terreno", callback)
         assertTrue(viewModel.state.value.guardadoExitoso)
         assertTrue(viewModel.state.value.mensajeResumen.contains("Contraseña actualizada"))
 
@@ -1149,8 +1163,13 @@ class InventarioCoberturaTest {
         )
         val repositorio = ProductoRepository(dao, api)
 
-        repositorio.sembrarSiVacio()
-        coVerify(exactly = 6) { dao.agregarProducto(any()) }
+        // En producción (permitirDatosPrueba = false) no inserta datos de prueba
+        repositorio.sembrarSiVacio(permitirDatosPrueba = false)
+        coVerify(exactly = 0) { dao.agregarProducto(any()) }
+
+        // En debug/pruebas siembra los 21 productos sin duplicados
+        repositorio.sembrarSiVacio(permitirDatosPrueba = true)
+        coVerify(exactly = ProductoRepository.productosDeEjemplo.size) { dao.agregarProducto(any()) }
 
         repositorio.sincronizarDesdeServidor()
         coEvery { api.listarProductos() } throws IOException("sin red")
@@ -1241,7 +1260,7 @@ class InventarioCoberturaTest {
                 )
             )
         )
-        coEvery { api.actualizarPerfil(any(), any()) } returns Response.success(
+        coEvery { api.actualizarMiPerfil(any(), any()) } returns Response.success(
             UsuarioRemotoDto(id = 9)
         )
         coEvery { dao.contarUsuarios() } returns 0
@@ -1251,13 +1270,13 @@ class InventarioCoberturaTest {
             nombreOriginal = "Ana",
             rolOriginal = "Bodega",
             nuevoNombre = "Ana María",
-            nuevoPuesto = "Gerencial",
-            nuevoRol = "Gerencial",
+            nuevoPuesto = "Encargado de Bodega",
+            nuevoRol = "Bodega",
             nuevaPassword = "clave123"
         )
 
         assertTrue(actualizado)
-        coVerify(exactly = 1) { api.actualizarPerfil(9, any()) }
+        coVerify(exactly = 1) { api.actualizarMiPerfil(9, any()) }
 
         repositorio.sembrarSiVacio()
         coVerify(exactly = 1) { dao.insertarTodos(any()) }
@@ -1557,6 +1576,66 @@ class InventarioCoberturaTest {
         coEvery { apiErr.consultarProductoPorCodigo("780999", any()) } throws IOException("sin red")
         val repoErr = ProductoExternoRepository { apiErr }
         assertTrue(repoErr.consultarPorCodigo("780999") is ResultadoProductoExterno.Error)
+    }
+
+    private suspend fun TestScope.escenario46_categorias_crudYReasignacionSegura() {
+        val catDao = mockk<CategoriaDAO>(relaxed = true)
+        val prodDao = mockk<ProductoDAO>(relaxed = true)
+        val catApi = mockk<CategoriaApiService>(relaxed = true)
+        coEvery { catDao.obtenerPorNombre("Orgánicos") } returns null
+        coEvery { catDao.obtenerPorNombre("Lácteos") } returns Categoria(id = 1, nombre = "Lácteos")
+        coEvery { prodDao.contarPorCategoria("Lácteos") } returns 3
+        val repo = CategoriaRepository(catDao, prodDao, catApi)
+
+        val creada = repo.crear("Orgánicos", "Productos ecológicos")
+        assertTrue(creada is ResultadoCategoria.Exito)
+        coVerify(exactly = 1) { catDao.insertar(match { it.nombre == "Orgánicos" }) }
+
+        val duplicada = repo.crear("Lácteos")
+        assertTrue(duplicada is ResultadoCategoria.Error)
+
+        // Bloquea eliminación directa si tiene productos sin reasignar
+        val bloqueo = repo.eliminar(Categoria(id = 1, nombre = "Lácteos"), reasignarA = null)
+        assertTrue(bloqueo is ResultadoCategoria.Error)
+
+        // Permite eliminar cuando se reasignan productos de forma segura
+        val okEliminar = repo.eliminar(Categoria(id = 1, nombre = "Lácteos"), reasignarA = "Abarrotes")
+        assertTrue(okEliminar is ResultadoCategoria.Exito)
+        coVerify(exactly = 1) { prodDao.renombrarCategoria("Lácteos", "Abarrotes") }
+        coVerify(exactly = 1) { catDao.eliminar(match { it.id == 1 }) }
+    }
+
+    private fun escenario47_dashboardBi_calculaKpisSucursalesYFiltrosReales() {
+        val ahora = System.currentTimeMillis()
+        val productos = listOf(
+            Producto(id = 1, codigoBarras = "101", nombre = "Leche", categoria = "Lácteos", precio = 1000.0, stock = 20, stockMinimo = 10, sucursal = "Bodega Pudahuel (Central)"),
+            Producto(id = 2, codigoBarras = "102", nombre = "Agua", categoria = "Bebidas", precio = 500.0, stock = 0, stockMinimo = 10, sucursal = "Sucursal Santiago Centro"),
+            Producto(id = 3, codigoBarras = "103", nombre = "Arroz", categoria = "Abarrotes", precio = 1500.0, stock = 4, stockMinimo = 8, sucursal = "Sucursal Santiago Centro")
+        )
+        val movimientos = listOf(
+            Movimiento(id = 1, codigoBarras = "101", tipo = "Entrada", cantidad = 5, tienda = "Bodega Pudahuel (Central)", fechaMillis = ahora, estado = Movimiento.ESTADO_ACREDITADO),
+            Movimiento(id = 2, codigoBarras = "102", tipo = "Salida", cantidad = -2, tienda = "Sucursal Santiago Centro", fechaMillis = ahora, estado = Movimiento.ESTADO_PENDIENTE)
+        )
+
+        val global = DashboardViewModel.calcularEstadoBi(productos, movimientos, FiltroDashboardBi(), ahora)
+        assertEquals(3, global.totalProductos)
+        assertEquals(26000.0, global.valorTotalInventarioClp, 0.01)
+        assertEquals(2, global.productosBajoMinimo)
+        assertEquals(1, global.productosSinStock)
+        assertEquals(2, global.movimientosPeriodo)
+        assertEquals(1, global.solicitudesPendientes)
+        assertEquals("Bodega Pudahuel (Central)", global.sucursalMayorValor?.sucursal)
+        assertEquals("Bodega Pudahuel (Central)", global.sucursalMejorDisponibilidad?.sucursal)
+        assertEquals(100f, global.sucursalMejorDisponibilidad?.disponibilidadPorcentaje ?: 0f, 0.1f)
+
+        val filtradoSuc = DashboardViewModel.calcularEstadoBi(
+            productos,
+            movimientos,
+            FiltroDashboardBi(sucursal = "Sucursal Santiago Centro", periodo = PeriodoDashboard.ULTIMOS_7_DIAS),
+            ahora
+        )
+        assertEquals(2, filtradoSuc.totalProductos)
+        assertEquals(1, filtradoSuc.movimientosPeriodo)
     }
 
     // =========================================================================

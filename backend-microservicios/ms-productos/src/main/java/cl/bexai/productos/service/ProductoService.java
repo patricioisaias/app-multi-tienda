@@ -53,6 +53,9 @@ public class ProductoService {
         actual.setPrecio(datos.getPrecio());
         actual.setStock(datos.getStock());
         actual.setStockMinimo(datos.getStockMinimo());
+        if (datos.getSucursal() != null && !datos.getSucursal().isBlank()) {
+            actual.setSucursal(datos.getSucursal());
+        }
         return repository.save(actual);
     }
 

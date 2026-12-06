@@ -4,13 +4,16 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.multitienda.data.local.AppDatabase
+import com.example.multitienda.data.repository.CategoriaRepository
 import com.example.multitienda.data.repository.MovimientoRepository
 import com.example.multitienda.data.repository.ProductoExternoRepository
 import com.example.multitienda.data.repository.ProductoRepository
 import com.example.multitienda.data.repository.ResultadoProductoExterno
+import com.example.multitienda.modelo.Categoria
 import com.example.multitienda.modelo.Movimiento
 import com.example.multitienda.modelo.Producto
 import com.example.multitienda.modelo.ProductoFormModel
+import com.example.multitienda.util.BexFeedbackBus
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -28,8 +31,26 @@ class ProductoViewModel @JvmOverloads constructor(
     private val movimientoRepository: MovimientoRepository = MovimientoRepository(
         AppDatabase.getDatabase(application).movimientoDAO()
     ),
-    private val productoExternoRepository: ProductoExternoRepository = ProductoExternoRepository()
+    private val productoExternoRepository: ProductoExternoRepository = ProductoExternoRepository(),
+    private val categoriaRepository: CategoriaRepository? = null
 ) : AndroidViewModel(application) {
+
+    private val categoriasRepoReal: CategoriaRepository? by lazy {
+        categoriaRepository ?: runCatching {
+            val dbPath = application.getDatabasePath("multitienda_db")?.absolutePath
+            if (dbPath.isNullOrBlank()) return@runCatching null
+            val db = AppDatabase.getDatabase(application)
+            CategoriaRepository(db.categoriaDAO(), db.productoDAO())
+        }.getOrNull()
+    }
+
+    val categoriasDisponibles: StateFlow<List<Categoria>> =
+        (categoriasRepoReal?.categorias ?: kotlinx.coroutines.flow.flowOf(CategoriaRepository.categoriasIniciales))
+            .stateIn(
+                viewModelScope,
+                SharingStarted.WhileSubscribed(5000),
+                CategoriaRepository.categoriasIniciales
+            )
 
     private val _busqueda = MutableStateFlow("")
     val busqueda: StateFlow<String> = _busqueda.asStateFlow()
@@ -70,6 +91,10 @@ class ProductoViewModel @JvmOverloads constructor(
         viewModelScope.launch {
             productoRepository.sembrarSiVacio()
             productoRepository.sincronizarDesdeServidor()
+            runCatching {
+                categoriasRepoReal?.sembrarSiVacio()
+                categoriasRepoReal?.sincronizarDesdeServidor()
+            }
         }
     }
 
@@ -179,6 +204,9 @@ class ProductoViewModel @JvmOverloads constructor(
             }
 
             val anterior = if (f.esEdicion) productoRepository.obtenerPorId(f.id) else null
+            val sucursalFinal = anterior?.sucursal?.takeIf { it.isNotBlank() }
+                ?: tienda.takeIf { it.isNotBlank() && !it.contains("Red Comercial", ignoreCase = true) }
+                ?: ProductoRepository.SUCURSAL_PUDAHUEL
             val producto = Producto(
                 id = f.id,
                 codigoBarras = codigo,
@@ -186,7 +214,8 @@ class ProductoViewModel @JvmOverloads constructor(
                 categoria = categoria,
                 precio = precio!!,
                 stock = stock!!,
-                stockMinimo = stockMinimo!!
+                stockMinimo = stockMinimo!!,
+                sucursal = sucursalFinal
             )
 
             if (f.esEdicion) {
@@ -201,6 +230,7 @@ class ProductoViewModel @JvmOverloads constructor(
                         tienda = tienda
                     )
                 }
+                BexFeedbackBus.mostrarExito("Producto '${producto.nombre}' actualizado correctamente.")
             } else {
                 productoRepository.insertar(producto)
                 if (producto.stock > 0) {
@@ -212,6 +242,7 @@ class ProductoViewModel @JvmOverloads constructor(
                         tienda = tienda
                     )
                 }
+                BexFeedbackBus.mostrarExito("Producto '${producto.nombre}' creado correctamente.")
             }
 
             _form.update { it.copy(guardando = false, guardado = true) }
@@ -221,6 +252,7 @@ class ProductoViewModel @JvmOverloads constructor(
     fun eliminar(producto: Producto) {
         viewModelScope.launch {
             productoRepository.eliminar(producto)
+            BexFeedbackBus.mostrarExito("Producto '${producto.nombre}' eliminado del catálogo.")
         }
     }
 
@@ -310,6 +342,7 @@ class ProductoViewModel @JvmOverloads constructor(
                 )
             )
             _detalle.value = producto.copy(stock = nuevoStock)
+            BexFeedbackBus.mostrarExito("Stock de '${producto.nombre}' actualizado a $nuevoStock uds.")
             _conteoGuardado.value = true
         }
     }

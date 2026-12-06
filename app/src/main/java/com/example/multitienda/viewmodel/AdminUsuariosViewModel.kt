@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.multitienda.data.local.AppDatabase
+import com.example.multitienda.data.remote.RetrofitClient
 import com.example.multitienda.data.repository.UsuarioRepository
 import com.example.multitienda.modelo.PerfilAcceso
 import com.example.multitienda.modelo.Usuario
@@ -20,17 +21,22 @@ data class EditarUsuarioAdminState(
     val visible: Boolean = false,
     val email: String = "",
     val nombre: String = "",
+    val rolOriginal: String = "Operador",
     val rolSeleccionado: String = "Operador",
+    val esCuentaPropia: Boolean = false,
     val nuevaPassword: String = "",
     val errorNombre: String? = null,
     val errorPassword: String? = null,
     val guardando: Boolean = false,
-    val mensajeExito: String? = null
+    val mensajeExito: String? = null,
+    val mensajeError: String? = null,
+    val usuarioAEliminar: Usuario? = null
 )
 
 /**
- * ViewModel para que el rol Administrador gestione las cuentas del sistema:
- * listar, buscar y modificar usuarios (sincronizado con Room y ms-usuarios).
+ * ViewModel para que el rol Administrador gestione cuentas del sistema:
+ * listar, buscar, modificar y desactivar usuarios (soft delete),
+ * impidiendo auto-eliminación o cambio de rol propio.
  */
 class AdminUsuariosViewModel @JvmOverloads constructor(
     application: Application,
@@ -81,18 +87,28 @@ class AdminUsuariosViewModel @JvmOverloads constructor(
         _busqueda.value = texto
     }
 
-    fun iniciarEdicion(usuario: Usuario) {
+    fun iniciarEdicion(usuario: Usuario, emailActual: String = RetrofitClient.emailSesionActual.orEmpty()) {
         val perfil = PerfilAcceso.desdeRol(usuario.rol)
+        val esPropia = emailActual.isNotBlank() && usuario.email.equals(emailActual.trim(), ignoreCase = true)
         _edicionState.value = EditarUsuarioAdminState(
             visible = true,
             email = usuario.email,
             nombre = usuario.nombre,
-            rolSeleccionado = perfil.codigoRol
+            rolOriginal = perfil.codigoRol,
+            rolSeleccionado = perfil.codigoRol,
+            esCuentaPropia = esPropia
         )
     }
 
     fun cerrarEdicion() {
-        _edicionState.value = EditarUsuarioAdminState()
+        _edicionState.update {
+            it.copy(
+                visible = false,
+                errorNombre = null,
+                errorPassword = null,
+                nuevaPassword = ""
+            )
+        }
     }
 
     fun onNombreChange(valor: String) {
@@ -100,7 +116,9 @@ class AdminUsuariosViewModel @JvmOverloads constructor(
     }
 
     fun onRolChange(rol: String) {
-        _edicionState.update { it.copy(rolSeleccionado = rol) }
+        _edicionState.update { actual ->
+            if (actual.esCuentaPropia) actual else actual.copy(rolSeleccionado = rol)
+        }
     }
 
     fun onNuevaPasswordChange(valor: String) {
@@ -134,7 +152,8 @@ class AdminUsuariosViewModel @JvmOverloads constructor(
         _edicionState.update { it.copy(guardando = true) }
 
         viewModelScope.launch {
-            val perfil = PerfilAcceso.desdeRol(s.rolSeleccionado)
+            val rolFinal = if (s.esCuentaPropia) s.rolOriginal else s.rolSeleccionado
+            val perfil = PerfilAcceso.desdeRol(rolFinal)
             usuarioRepository.actualizarUsuarioPorEmail(
                 email = s.email,
                 nuevoNombre = nombreLimpio,
@@ -148,7 +167,45 @@ class AdminUsuariosViewModel @JvmOverloads constructor(
         }
     }
 
+    fun solicitarDesactivar(usuario: Usuario, emailActual: String = RetrofitClient.emailSesionActual.orEmpty()) {
+        if (emailActual.isNotBlank() && usuario.email.equals(emailActual.trim(), ignoreCase = true)) {
+            _edicionState.update {
+                it.copy(mensajeError = "No puedes desactivar tu propia cuenta activa.")
+            }
+            return
+        }
+        _edicionState.update { it.copy(usuarioAEliminar = usuario) }
+    }
+
+    fun cancelarDesactivar() {
+        _edicionState.update { it.copy(usuarioAEliminar = null) }
+    }
+
+    fun confirmarDesactivar() {
+        val objetivo = _edicionState.value.usuarioAEliminar ?: return
+        _edicionState.update { it.copy(guardando = true) }
+        viewModelScope.launch {
+            if (objetivo.rol.equals("Admin", ignoreCase = true) &&
+                usuarioRepository.contarAdminsActivos() <= 1
+            ) {
+                _edicionState.update {
+                    it.copy(
+                        guardando = false,
+                        usuarioAEliminar = null,
+                        mensajeError = "Debe permanecer al menos un Administrador activo en el sistema."
+                    )
+                }
+                return@launch
+            }
+
+            usuarioRepository.desactivarUsuario(objetivo.email)
+            _edicionState.value = EditarUsuarioAdminState(
+                mensajeExito = "Usuario '${objetivo.nombre}' desactivado correctamente (historial preservado)."
+            )
+        }
+    }
+
     fun consumirMensajeExito() {
-        _edicionState.update { it.copy(mensajeExito = null) }
+        _edicionState.update { it.copy(mensajeExito = null, mensajeError = null) }
     }
 }

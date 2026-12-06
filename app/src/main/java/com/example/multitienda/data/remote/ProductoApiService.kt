@@ -24,7 +24,8 @@ data class ProductoRemotoDto(
     val categoria: String = "General",
     val precio: Double = 0.0,
     val stock: Int = 0,
-    val stockMinimo: Int = 5
+    val stockMinimo: Int = 5,
+    val sucursal: String = "Bodega Pudahuel (Central)"
 )
 
 data class StockRequestDto(

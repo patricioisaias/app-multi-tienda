@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -31,72 +32,77 @@ public class UsuarioController {
         this.service = service;
     }
 
-    /**
-     * GET /api/usuarios - Lista todos los usuarios registrados.
-     */
     @GetMapping
     public ResponseEntity<List<UsuarioResponse>> listarUsuarios() {
         return ResponseEntity.ok(service.listarUsuarios());
     }
 
-    /**
-     * GET /api/usuarios/{id} - Obtiene un usuario por su identificador.
-     */
     @GetMapping("/{id}")
     public ResponseEntity<UsuarioResponse> obtenerPorId(@PathVariable("id") Long id) {
         return ResponseEntity.ok(service.obtenerUsuarioPorId(id));
     }
 
-    /**
-     * GET /api/usuarios/email/{email} - Busca un usuario por correo electronico.
-     */
     @GetMapping("/email/{email}")
     public ResponseEntity<UsuarioResponse> obtenerPorEmail(@PathVariable("email") String email) {
         return ResponseEntity.ok(service.obtenerUsuarioPorEmail(email));
     }
 
-    /**
-     * POST /api/usuarios/login - Autentica credenciales de usuario.
-     */
     @PostMapping("/login")
     public ResponseEntity<UsuarioResponse> login(@Valid @RequestBody LoginRequest request) {
         return ResponseEntity.ok(service.autenticar(request));
     }
 
-    /**
-     * POST /api/usuarios/registro - Registra un nuevo usuario en uno de los 4 roles.
-     */
     @PostMapping("/registro")
-    public ResponseEntity<UsuarioResponse> registrar(@Valid @RequestBody RegistroUsuarioRequest request) {
-        UsuarioResponse creado = service.registrarUsuario(request);
+    public ResponseEntity<UsuarioResponse> registrar(
+            @Valid @RequestBody RegistroUsuarioRequest request,
+            @RequestHeader(value = "X-User-Role", required = false) String rolSolicitante
+    ) {
+        UsuarioResponse creado = service.registrarUsuario(request, rolSolicitante);
         return ResponseEntity.status(HttpStatus.CREATED).body(creado);
     }
 
-    /**
-     * PUT /api/usuarios/recuperar - Restablece la contrasena de un correo registrado.
-     */
     @PutMapping("/recuperar")
     public ResponseEntity<UsuarioResponse> recuperarPassword(@Valid @RequestBody RecuperarPasswordRequest request) {
         return ResponseEntity.ok(service.recuperarPassword(request));
     }
 
     /**
-     * PUT /api/usuarios/{id} - Modifica los datos de perfil de un usuario.
+     * PUT /api/usuarios/mi-perfil/{id} - Edicion segura del perfil propio:
+     * actualiza nombre y contrasena opcional; NUNCA permite cambiar el rol.
+     */
+    @PutMapping("/mi-perfil/{id}")
+    public ResponseEntity<UsuarioResponse> actualizarMiPerfil(
+            @PathVariable("id") Long id,
+            @Valid @RequestBody ActualizarPerfilRequest request
+    ) {
+        return ResponseEntity.ok(service.actualizarMiPerfil(id, request));
+    }
+
+    /**
+     * PUT /api/usuarios/{id} - Edicion administrativa de usuario.
+     * Protege contra cambio de rol por usuarios no-Admin y contra auto-modificacion del rol propio.
      */
     @PutMapping("/{id}")
     public ResponseEntity<UsuarioResponse> actualizarPerfil(
             @PathVariable("id") Long id,
-            @Valid @RequestBody ActualizarPerfilRequest request
+            @Valid @RequestBody ActualizarPerfilRequest request,
+            @RequestHeader(value = "X-User-Role", required = false) String rolSolicitante,
+            @RequestHeader(value = "X-User-Email", required = false) String emailSolicitante
     ) {
-        return ResponseEntity.ok(service.actualizarPerfil(id, request));
+        return ResponseEntity.ok(service.actualizarPerfil(id, request, rolSolicitante, emailSolicitante));
     }
 
     /**
-     * DELETE /api/usuarios/{id} - Elimina un usuario por su ID.
+     * DELETE /api/usuarios/{id} - Desactivacion logica (soft delete) de un usuario.
+     * Preserva historial de movimientos y auditorias.
      */
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> eliminarUsuario(@PathVariable("id") Long id) {
-        service.eliminarUsuario(id);
+    public ResponseEntity<Void> eliminarUsuario(
+            @PathVariable("id") Long id,
+            @RequestHeader(value = "X-User-Role", required = false) String rolSolicitante,
+            @RequestHeader(value = "X-User-Email", required = false) String emailSolicitante
+    ) {
+        service.eliminarUsuario(id, rolSolicitante, emailSolicitante);
         return ResponseEntity.noContent().build();
     }
 }

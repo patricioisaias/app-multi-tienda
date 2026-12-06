@@ -8,10 +8,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
 /**
- * Entidad JPA del catálogo de productos (Microservicio 2 - Fase 3).
- *
- * Los nombres de los campos coinciden con la entidad Room de la app Android
- * (codigoBarras, stockMinimo) para que Retrofit los mapee sin conversiones.
+ * Entidad JPA del catálogo de productos (Microservicio 2).
  */
 @Entity
 @Table(name = "productos")
@@ -39,17 +36,26 @@ public class Producto {
     @Column(name = "stock_minimo", nullable = false)
     private Integer stockMinimo;
 
+    @Column(nullable = false, length = 80)
+    private String sucursal = "Bodega Pudahuel (Central)";
+
     public Producto() {
     }
 
     public Producto(String codigoBarras, String nombre, String categoria,
                     Double precio, Integer stock, Integer stockMinimo) {
+        this(codigoBarras, nombre, categoria, precio, stock, stockMinimo, "Bodega Pudahuel (Central)");
+    }
+
+    public Producto(String codigoBarras, String nombre, String categoria,
+                    Double precio, Integer stock, Integer stockMinimo, String sucursal) {
         this.codigoBarras = codigoBarras;
         this.nombre = nombre;
         this.categoria = categoria;
         this.precio = precio;
         this.stock = stock;
         this.stockMinimo = stockMinimo;
+        this.sucursal = (sucursal == null || sucursal.isBlank()) ? "Bodega Pudahuel (Central)" : sucursal;
     }
 
     public Long getId() {
@@ -106,5 +112,13 @@ public class Producto {
 
     public void setStockMinimo(Integer stockMinimo) {
         this.stockMinimo = stockMinimo;
+    }
+
+    public String getSucursal() {
+        return sucursal;
+    }
+
+    public void setSucursal(String sucursal) {
+        this.sucursal = (sucursal == null || sucursal.isBlank()) ? "Bodega Pudahuel (Central)" : sucursal;
     }
 }

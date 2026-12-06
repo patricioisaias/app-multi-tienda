@@ -370,7 +370,7 @@ fun ProductoInfoCard(
     modifier: Modifier = Modifier,
     tituloSeccion: String? = null
 ) {
-    val bajoStock = producto.stock <= producto.stockMinimo
+    val bajoStock = producto.stock < producto.stockMinimo
     val unidadMedida = inferirUnidadMedida(producto.nombre)
 
     BexCard(
@@ -439,6 +439,10 @@ fun ProductoInfoCard(
             BexInfoRow(
                 etiqueta = "Categoría",
                 valor = producto.categoria
+            )
+            BexInfoRow(
+                etiqueta = "Sucursal",
+                valor = producto.sucursal
             )
             BexInfoRow(
                 etiqueta = "Unidad de medida",

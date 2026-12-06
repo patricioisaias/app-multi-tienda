@@ -43,6 +43,23 @@ object RetrofitClient {
     @Volatile
     var hostPersonalizado: String? = null
 
+    /** Contexto de sesión activo enviado en encabezados HTTP X-User-Role / X-User-Email al backend. */
+    @Volatile
+    var rolSesionActual: String? = null
+
+    @Volatile
+    var emailSesionActual: String? = null
+
+    fun configurarSesion(rol: String?, email: String?) {
+        rolSesionActual = rol?.trim()?.takeIf { it.isNotEmpty() }
+        emailSesionActual = email?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+    }
+
+    fun limpiarSesion() {
+        rolSesionActual = null
+        emailSesionActual = null
+    }
+
     fun esEmulador(): Boolean {
         return try {
             val fingerprint = Build.FINGERPRINT.orEmpty()
@@ -109,6 +126,12 @@ object RetrofitClient {
      */
     private val okHttpBackendClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
+            .addInterceptor { chain ->
+                val builder = chain.request().newBuilder()
+                rolSesionActual?.let { builder.header("X-User-Role", it) }
+                emailSesionActual?.let { builder.header("X-User-Email", it) }
+                chain.proceed(builder.build())
+            }
             .addInterceptor(loggingInterceptor)
             .connectTimeout(if (usandoBackendNube) 30L else 3L, TimeUnit.SECONDS)
             .readTimeout(if (usandoBackendNube) 60L else 5L, TimeUnit.SECONDS)
@@ -171,6 +194,11 @@ object RetrofitClient {
     /** Servicio listo para consumir MS-2 (Catálogo de Productos e Inventario) */
     val productoApi: ProductoApiService by lazy {
         retrofitProductos.create(ProductoApiService::class.java)
+    }
+
+    /** Servicio listo para consumir MS-2 (Categorías de Productos) */
+    val categoriaApi: CategoriaApiService by lazy {
+        retrofitProductos.create(CategoriaApiService::class.java)
     }
 
     /** Servicio listo para consumir MS-3 (Movimientos, Auditoría y Alertas) */

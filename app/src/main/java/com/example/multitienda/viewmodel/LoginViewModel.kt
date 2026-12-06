@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.multitienda.data.local.AppDatabase
+import com.example.multitienda.data.remote.RetrofitClient
 import com.example.multitienda.data.repository.ResultadoAutenticacion
 import com.example.multitienda.data.repository.UsuarioRepository
 import com.example.multitienda.modelo.PerfilAcceso
@@ -146,8 +147,22 @@ class LoginViewModel internal constructor(
                     }
                 }
 
+                is ResultadoAutenticacion.CuentaDesactivada -> {
+                    _state.update {
+                        it.copy(
+                            isLoading = false,
+                            errorEmail = "Esta cuenta fue desactivada por un Administrador",
+                            errorPassword = null
+                        )
+                    }
+                }
+
                 is ResultadoAutenticacion.Exito -> {
                     delay(250)
+                    RetrofitClient.configurarSesion(
+                        rol = resultado.usuario.rol,
+                        email = resultado.usuario.email
+                    )
                     _state.update { it.copy(isLoading = false) }
                     _loginExitoso.value = resultado.usuario.aCredenciales()
                 }

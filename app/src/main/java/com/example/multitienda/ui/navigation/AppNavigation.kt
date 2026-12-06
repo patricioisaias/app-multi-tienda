@@ -21,8 +21,10 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.multitienda.data.local.AppDatabase
+import com.example.multitienda.data.remote.RetrofitClient
 import com.example.multitienda.data.repository.TiendaRepository
 import com.example.multitienda.modelo.PerfilAcceso
+import com.example.multitienda.ui.screens.admin.AdminCategoriasScreen
 import com.example.multitienda.ui.screens.admin.AdminUsuariosScreen
 import com.example.multitienda.ui.screens.auth.LoginScreen
 import com.example.multitienda.ui.screens.auth.RecuperarPasswordScreen
@@ -196,6 +198,9 @@ fun AppNavigation() {
                 onNavigateToAdminUsuarios = {
                     navController.navigate(AppRoutes.ADMIN_USUARIOS)
                 },
+                onNavigateToAdminCategorias = {
+                    navController.navigate(AppRoutes.ADMIN_CATEGORIAS)
+                },
                 onNavigateToAdminTiendas = {
                     navController.navigate(AppRoutes.ADMIN_TIENDAS)
                 },
@@ -291,6 +296,7 @@ fun AppNavigation() {
                     }
                 },
                 onCerrarSesion = {
+                    RetrofitClient.limpiarSesion()
                     navController.navigate(AppRoutes.LOGIN) {
                         popUpTo(0) { inclusive = true }
                     }
@@ -336,6 +342,15 @@ fun AppNavigation() {
                 onAgregarUsuario = {
                     navController.navigate(AppRoutes.REGISTRO)
                 },
+                onVolver = {
+                    navController.popBackStack()
+                }
+            )
+        }
+
+        // --- Gestión de Categorías (Exclusivo Admin) ---
+        composable(AppRoutes.ADMIN_CATEGORIAS) {
+            AdminCategoriasScreen(
                 onVolver = {
                     navController.popBackStack()
                 }
@@ -477,11 +492,14 @@ fun AppNavigation() {
             )
         }
 
-        // Control de Diferencias de Stock (Encargado de Bodega)
+        // Control de Diferencias de Inventario y Bajo Stock Mínimo (Encargado de Bodega)
         composable(AppRoutes.DIFERENCIAS_STOCK) {
             DiferenciasStockScreen(
                 onRectificar = { id ->
                     navController.navigate(InventarioRoutes.modificarStock(id))
+                },
+                onIrAlertasReposicion = {
+                    navController.navigate("alertas")
                 },
                 onVolver = {
                     navController.popBackStack()

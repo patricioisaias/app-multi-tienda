@@ -86,10 +86,11 @@ class ProductoFormularioComposeTest {
             .assertIsDisplayed()
             .assertIsEnabled()
 
-        // Escenario: cada campo propaga su cambio al estado del ViewModel.
+        // Escenario: cada campo propaga su cambio al estado del ViewModel (Categoría vía dropdown).
         composeRule.onNodeWithTag("producto_codigo").performTextReplacement("780999")
         composeRule.onNodeWithTag("producto_nombre").performTextReplacement("Arroz")
-        composeRule.onNodeWithTag("producto_categoria").performTextReplacement("Abarrotes")
+        composeRule.onNodeWithTag("producto_categoria").performClick()
+        composeRule.onNodeWithText("Abarrotes").performClick()
         composeRule.onNodeWithTag("producto_precio").performTextReplacement("1990")
         composeRule.onNodeWithTag("producto_stock").performTextReplacement("12")
         composeRule.onNodeWithTag("producto_stock_minimo").performTextReplacement("3")
