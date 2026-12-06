@@ -26,15 +26,18 @@ import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.FileDownload
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.PendingActions
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Store
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -58,6 +61,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import cl.duoc.bexai.data.remote.CurrencyExchangeProvider
+import cl.duoc.bexai.data.remote.IndicadorDolarUiState
 import cl.duoc.bexai.modelo.Producto
 import cl.duoc.bexai.ui.components.BexBadgeType
 import cl.duoc.bexai.ui.components.BexCard
@@ -95,6 +99,7 @@ fun DashboardGerencialScreen(
     viewModel: DashboardViewModel = viewModel()
 ) {
     val bi by viewModel.biState.collectAsState()
+    val dolarState by viewModel.indicadorDolar.collectAsState()
     var tabProductos by remember { mutableStateOf(TabAnalisisProductos.REPOSICION) }
 
     val esGerencial = rolActual.contains("Gerencial", ignoreCase = true) ||
@@ -174,7 +179,11 @@ fun DashboardGerencialScreen(
             )
 
             // 2. INDICADORES PRINCIPALES (KPI 2x3)
-            SeccionKpisBi(bi = bi)
+            SeccionKpisBi(
+                bi = bi,
+                dolarState = dolarState,
+                onActualizarDolar = viewModel::actualizarDolarObservado
+            )
 
             // 3. ANÁLISIS COMPARATIVO POR SUCURSAL (Gráfico de barras + eficiencia)
             SeccionAnalisisSucursales(bi = bi)
@@ -322,50 +331,107 @@ private fun FiltroDropdownChip(
 }
 
 @Composable
-private fun SeccionKpisBi(bi: DashboardBiState) {
+private fun SeccionKpisBi(
+    bi: DashboardBiState,
+    dolarState: IndicadorDolarUiState,
+    onActualizarDolar: () -> Unit
+) {
+    val valorTotalUsd = CurrencyExchangeProvider.convertirClpAUsd(
+        montoClp = bi.valorTotalInventarioClp,
+        valorDolar = dolarState.valorDolar
+    )
     Column(verticalArrangement = Arrangement.spacedBy(BexSpacing.sm)) {
         BexSectionHeader(
             titulo = "Indicadores Clave (KPI)",
             subtitulo = "Disponibilidad operativa: ${String.format(Locale.US, "%.1f", bi.porcentajeDisponibilidadGlobal)}%"
         )
 
-        // Valorización destacada CLP
+        // Valorización destacada CLP + equivalente USD (mindicador.cl)
         BexCard(
             containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
             borderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
         ) {
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(BexSpacing.lg),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                    .padding(BexSpacing.lg)
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Valor total del inventario",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = CurrencyExchangeProvider.formatearClp(bi.valorTotalInventarioClp),
-                        style = MaterialTheme.typography.headlineMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
-                    Text(
-                        text = "${bi.totalProductos} SKUs · ${bi.totalUnidades} unidades totales",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Valor total del inventario",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = CurrencyExchangeProvider.formatearClp(bi.valorTotalInventarioClp),
+                            style = MaterialTheme.typography.headlineMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                        Text(
+                            text = "${bi.totalProductos} SKUs · ${bi.totalUnidades} unidades totales",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.Default.AttachMoney,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(32.dp)
                     )
                 }
-                Icon(
-                    imageVector = Icons.Default.AttachMoney,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(32.dp)
+
+                Spacer(modifier = Modifier.height(BexSpacing.sm))
+                HorizontalDivider(
+                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.14f)
                 )
+                Spacer(modifier = Modifier.height(BexSpacing.sm))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Equivalente: ${CurrencyExchangeProvider.formatearUsd(valorTotalUsd)} · Dólar ${CurrencyExchangeProvider.formatearClp(dolarState.valorDolar)}",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                        Text(
+                            text = dolarState.mensajeEstado,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.75f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    IconButton(
+                        onClick = onActualizarDolar,
+                        enabled = !dolarState.cargando
+                    ) {
+                        if (dolarState.cargando) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Default.Refresh,
+                                contentDescription = "Actualizar dólar observado",
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                }
             }
         }
 
