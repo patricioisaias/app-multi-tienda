@@ -49,6 +49,7 @@ fun ConfirmarEliminarScreen(
     onVolver: () -> Unit = {}
 ) {
     val producto by viewModel.detalle.collectAsState()
+    val eliminando by viewModel.eliminando.collectAsState()
 
     LaunchedEffect(productoId) {
         viewModel.cargarDetalle(productoId)
@@ -56,10 +57,10 @@ fun ConfirmarEliminarScreen(
 
     ConfirmarEliminarContenido(
         producto = producto,
+        eliminando = eliminando,
         onConfirmar = {
             producto?.let {
-                viewModel.eliminar(it)
-                onEliminado()
+                viewModel.eliminar(it, onCompletado = onEliminado)
             }
         },
         onVolver = onVolver
@@ -69,6 +70,7 @@ fun ConfirmarEliminarScreen(
 @Composable
 private fun ConfirmarEliminarContenido(
     producto: Producto?,
+    eliminando: Boolean = false,
     onConfirmar: () -> Unit,
     onVolver: () -> Unit
 ) {
@@ -136,7 +138,8 @@ private fun ConfirmarEliminarContenido(
             Spacer(modifier = Modifier.height(BexSpacing.sm))
 
             BotonAccion(
-                texto = "Sí, eliminar producto",
+                texto = if (eliminando) "Eliminando..." else "Sí, eliminar producto",
+                isLoading = eliminando,
                 containerColor = MaterialTheme.colorScheme.error,
                 contentColor = MaterialTheme.colorScheme.onError,
                 leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null) },
@@ -145,6 +148,7 @@ private fun ConfirmarEliminarContenido(
 
             OutlinedButton(
                 onClick = onVolver,
+                enabled = !eliminando,
                 shape = BexShapes.medium,
                 modifier = Modifier
                     .fillMaxWidth()

@@ -145,8 +145,8 @@ class DashboardViewModel @JvmOverloads constructor(
         viewModelScope.launch {
             productoRepository.sembrarSiVacio()
             runCatching { inventarioRepoReal?.inicializarYReconciliar() }
-            productoRepository.sincronizarDesdeServidor()
-            runCatching { inventarioRepoReal?.sincronizarDesdeServidor() }
+            launch { productoRepository.sincronizarDesdeServidor() }
+            launch { runCatching { inventarioRepoReal?.sincronizarDesdeServidor() } }
         }
     }
 

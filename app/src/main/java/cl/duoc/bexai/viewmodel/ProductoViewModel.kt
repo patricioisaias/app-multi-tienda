@@ -178,23 +178,28 @@ class ProductoViewModel @JvmOverloads constructor(
     private val _estadoExterno = MutableStateFlow<ResultadoProductoExterno>(ResultadoProductoExterno.Inactivo)
     val estadoExterno: StateFlow<ResultadoProductoExterno> = _estadoExterno.asStateFlow()
 
+    private val _eliminando = MutableStateFlow(false)
+    val eliminando: StateFlow<Boolean> = _eliminando.asStateFlow()
+
     init {
         viewModelScope.launch {
             productoRepository.sembrarSiVacio()
             runCatching { inventarioRepoReal?.inicializarYReconciliar() }
-            productoRepository.sincronizarDesdeServidor()
-            runCatching {
-                inventarioRepoReal?.sincronizarDesdeServidor()
-                categoriasRepoReal?.sembrarSiVacio()
-                categoriasRepoReal?.sincronizarDesdeServidor()
+            launch { productoRepository.sincronizarDesdeServidor() }
+            launch { runCatching { inventarioRepoReal?.sincronizarDesdeServidor() } }
+            launch {
+                runCatching {
+                    categoriasRepoReal?.sembrarSiVacio()
+                    categoriasRepoReal?.sincronizarDesdeServidor()
+                }
             }
         }
     }
 
     fun sincronizarCatalogo() {
         viewModelScope.launch {
-            productoRepository.sincronizarDesdeServidor()
-            runCatching { inventarioRepoReal?.sincronizarDesdeServidor() }
+            launch { productoRepository.sincronizarDesdeServidor() }
+            launch { runCatching { inventarioRepoReal?.sincronizarDesdeServidor() } }
         }
     }
 
@@ -450,10 +455,17 @@ class ProductoViewModel @JvmOverloads constructor(
         }
     }
 
-    fun eliminar(producto: Producto) {
+    fun eliminar(producto: Producto, onCompletado: () -> Unit = {}) {
+        if (_eliminando.value) return
         viewModelScope.launch {
-            productoRepository.eliminar(producto)
-            BexFeedbackBus.mostrarExito("Producto '${producto.nombre}' eliminado del catálogo.")
+            _eliminando.value = true
+            try {
+                productoRepository.eliminar(producto)
+                BexFeedbackBus.mostrarExito("Producto '${producto.nombre}' eliminado del catálogo.")
+                onCompletado()
+            } finally {
+                _eliminando.value = false
+            }
         }
     }
 
